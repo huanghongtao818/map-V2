@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>验证码测试</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 600px;
+            margin: 30px auto;
+            padding: 20px;
+        }
+        .container {
+            border: 1px solid #ddd;
+            padding: 20px;
+            border-radius: 5px;
+        }
+        .captcha-container {
+            margin: 20px 0;
+        }
+        .captcha-image {
+            margin: 10px 0;
+        }
+        .refresh-btn {
+            margin-left: 10px;
+            padding: 5px 10px;
+            background: #4CAF50;
+            color: white;
+            border: none;
+            border-radius: 3px;
+            cursor: pointer;
+        }
+        .input-group {
+            margin: 10px 0;
+        }
+        input[type="text"] {
+            padding: 5px;
+            width: 200px;
+        }
+        button {
+            padding: 8px 15px;
+            background: #2196F3;
+            color: white;
+            border: none;
+            border-radius: 3px;
+            cursor: pointer;
+        }
+        .result {
+            margin-top: 20px;
+            padding: 10px;
+            border-radius: 3px;
+        }
+        .success {
+            background: #E8F5E9;
+            color: #2E7D32;
+        }
+        .error {
+            background: #FFEBEE;
+            color: #C62828;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h2>验证码测试页面</h2>
+        <div class="captcha-container">
+            <div class="captcha-image">
+                <img id="captchaImage" src="" alt="验证码">
+                <button class="refresh-btn" onclick="refreshCaptcha()">刷新</button>
+            </div>
+            <div class="input-group">
+                <input type="text" id="captchaInput" placeholder="请输入验证码">
+                <button onclick="verifyCaptcha()">验证</button>
+            </div>
+        </div>
+        <div id="result" class="result" style="display: none;"></div>
+    </div>
+
+    <script>
+        let currentHashkey = '';
+
+        async function getCaptcha() {
+            try {
+                const response = await fetch('/api/auth/captcha/');
+                const data = await response.json();
+                currentHashkey = data.hashkey;
+                document.getElementById('captchaImage').src = data.image_url;
+                console.log('获取验证码成功:', data);
+            } catch (error) {
+                console.error('获取验证码失败:', error);
+            }
+        }
+
+        async function verifyCaptcha() {
+            const captchaValue = document.getElementById('captchaInput').value;
+            const resultDiv = document.getElementById('result');
+            
+            try {
+                const response = await fetch('/api/auth/verify-captcha/', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({
+                        captcha_key: currentHashkey,
+                        captcha_value: captchaValue
+                    })
+                });
+                
+                const data = await response.json();
+                resultDiv.style.display = 'block';
+                
+                if (response.ok) {
+                    resultDiv.className = 'result success';
+                    resultDiv.textContent = '验证成功！';
+                } else {
+                    resultDiv.className = 'result error';
+                    resultDiv.textContent = data.error || '验证失败';
+                }
+                
+                // 验证后刷新验证码
+                refreshCaptcha();
+            } catch (error) {
+                resultDiv.style.display = 'block';
+                resultDiv.className = 'result error';
+                resultDiv.textContent = '验证请求失败';
+                console.error('验证失败:', error);
+            }
+        }
+
+        function refreshCaptcha() {
+            getCaptcha();
+            document.getElementById('captchaInput').value = '';
+            document.getElementById('result').style.display = 'none';
+        }
+
+        // 页面加载时获取验证码
+        window.onload = getCaptcha;
+    </script>
+</body>
+</html>

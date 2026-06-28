@@ -1,0 +1,122 @@
+[
+    {
+        "model": "map_api.cartographer",
+        "pk": 1,
+        "fields": {
+            "name": "格哈杜斯·墨卡托",
+            "type": "person",
+            "description": "16世纪佛兰德斯地图制作者，发明了墨卡托投影法，被称为'现代地图学之父'",
+            "period": "1512-1594"
+        }
+    },
+    {
+        "model": "map_api.cartographer",
+        "pk": 2,
+        "fields": {
+            "name": "詹姆斯·汤姆森",
+            "type": "person",
+            "description": "19世纪苏格兰制图师，创建了汤姆森地图出版社",
+            "period": "1789-1843"
+        }
+    },
+    {
+        "model": "map_api.cartographer",
+        "pk": 3,
+        "fields": {
+            "name": "裴秀",
+            "type": "person",
+            "description": "中国古代著名地图学家，提出'制图六法'，被誉为'中国地图学之父'",
+            "period": "224-271"
+        }
+    },
+    {
+        "model": "map_api.cartographer",
+        "pk": 4,
+        "fields": {
+            "name": "郑和",
+            "type": "person",
+            "description": "明朝航海家，主持绘制了《郑和航海图》等重要航海地图",
+            "period": "1371-1433"
+        }
+    },
+    {
+        "model": "map_api.cartographer",
+        "pk": 5,
+        "fields": {
+            "name": "马丁·瓦尔德泽米勒",
+            "type": "person",
+            "description": "德国地图制作者，首次在地图上使用'美洲'这个名称",
+            "period": "1470-1520"
+        }
+    },
+    {
+        "model": "map_api.cartographer",
+        "pk": 6,
+        "fields": {
+            "name": "亚伯拉罕·奥特柳斯",
+            "type": "person",
+            "description": "佛兰德斯地图制作者，编制了第一部现代地图集《世界舞台》",
+            "period": "1527-1598"
+        }
+    },
+    {
+        "model": "map_api.cartographer",
+        "pk": 7,
+        "fields": {
+            "name": "国家地理学会",
+            "type": "organization",
+            "description": "美国著名地理研究和教育机构，出版高质量地图和地图集",
+            "period": "1888-至今"
+        }
+    },
+    {
+        "model": "map_api.cartographer",
+        "pk": 8,
+        "fields": {
+            "name": "中国地图出版社",
+            "type": "organization",
+            "description": "中国专业地图出版机构，出版各类地图和地图集",
+            "period": "1954-至今"
+        }
+    },
+    {
+        "model": "map_api.cartographer",
+        "pk": 9,
+        "fields": {
+            "name": "徐光启",
+            "type": "person",
+            "description": "明末清初科学家，与利玛窦合作绘制《坤舆万国全图》",
+            "period": "1562-1633"
+        }
+    },
+    {
+        "model": "map_api.cartographer",
+        "pk": 10,
+        "fields": {
+            "name": "英国海军制图局",
+            "type": "organization",
+            "description": "英国官方航海地图制作机构，出版高质量航海图",
+            "period": "1795-至今"
+        }
+    },
+    {
+        "model": "map_api.cartographer",
+        "pk": 11,
+        "fields": {
+            "name": "朱思本",
+            "type": "person",
+            "description": "元代地图学家，绘制《舆地图》等重要地图",
+            "period": "13世纪-14世纪"
+        }
+    },
+    {
+        "model": "map_api.cartographer",
+        "pk": 12,
+        "fields": {
+            "name": "兰德麦克纳利公司",
+            "type": "organization",
+            "description": "美国著名地图出版公司，成立于1856年",
+            "period": "1856-至今"
+        }
+    }
+]

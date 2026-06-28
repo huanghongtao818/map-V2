@@ -1,0 +1,41 @@
+version: '3.8'
+
+services:
+  frontend:
+    build: 
+      context: ./frontend
+      dockerfile: Dockerfile
+      target: development  # 使用开发阶段
+    container_name: map-frontend-dev
+    volumes:
+      - ./frontend:/app  # 挂载源代码目录
+      - /app/node_modules  # 排除node_modules
+    ports:
+      - "5173:5173"  # Vite开发服务器端口
+    environment:
+      - VITE_API_BASE_URL=http://localhost:8000  # API地址
+    command: sh -c "npm install && npm run dev -- --host"
+
+  backend:
+    build: 
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: map-backend-dev
+    volumes:
+      - ./backend:/app  # 挂载源代码目录
+      - sqlite_data:/app/db
+      - media_data:/app/media
+    ports:
+      - "8000:8000"  # Django开发服务器端口
+    environment:
+      - DEBUG=1  # 开发模式
+      - DJANGO_ALLOWED_HOSTS=localhost,127.0.0.1
+    command: python manage.py runserver 0.0.0.0:8000
+
+volumes:
+  sqlite_data:
+  media_data:
+
+networks:
+  default:
+    name: map-network-dev

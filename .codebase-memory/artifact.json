@@ -1,0 +1,11 @@
+{
+    "schema_version": 1,
+    "commit": "",
+    "indexed_at": "2026-06-28T01:52:59Z",
+    "project": "mnt-part2-map-V2",
+    "nodes": 4523,
+    "edges": 10441,
+    "original_size": 7340032,
+    "compressed_size": 1448060,
+    "compression_level": 9
+}

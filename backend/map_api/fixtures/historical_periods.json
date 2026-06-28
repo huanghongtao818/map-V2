@@ -1,0 +1,92 @@
+[
+    {
+        "model": "map_api.historicalperiod",
+        "pk": 1,
+        "fields": {
+            "name": "远古时代",
+            "description": "人类文明发展的早期阶段",
+            "order": 1
+        }
+    },
+    {
+        "model": "map_api.historicalperiod",
+        "pk": 2,
+        "fields": {
+            "name": "古代（夏商周）",
+            "description": "中国早期王朝时期，包括夏、商、周三个朝代",
+            "order": 2
+        }
+    },
+    {
+        "model": "map_api.historicalperiod",
+        "pk": 3,
+        "fields": {
+            "name": "秦汉时期",
+            "description": "秦朝和汉朝时期，中国首次大一统时期",
+            "order": 3
+        }
+    },
+    {
+        "model": "map_api.historicalperiod",
+        "pk": 4,
+        "fields": {
+            "name": "魏晋南北朝",
+            "description": "三国、两晋、南北朝时期，政权分裂与民族融合时期",
+            "order": 4
+        }
+    },
+    {
+        "model": "map_api.historicalperiod",
+        "pk": 5,
+        "fields": {
+            "name": "隋唐时期",
+            "description": "隋朝和唐朝时期，中国古代文明的鼎盛时期",
+            "order": 5
+        }
+    },
+    {
+        "model": "map_api.historicalperiod",
+        "pk": 6,
+        "fields": {
+            "name": "五代十国",
+            "description": "唐末至宋初的政权分裂时期",
+            "order": 6
+        }
+    },
+    {
+        "model": "map_api.historicalperiod",
+        "pk": 7,
+        "fields": {
+            "name": "宋元时期",
+            "description": "宋朝和元朝时期，经济文化发展与民族融合时期",
+            "order": 7
+        }
+    },
+    {
+        "model": "map_api.historicalperiod",
+        "pk": 8,
+        "fields": {
+            "name": "明清时期",
+            "description": "明朝和清朝时期，中国封建社会的最后阶段",
+            "order": 8
+        }
+    },
+    {
+        "model": "map_api.historicalperiod",
+        "pk": 9,
+        "fields": {
+            "name": "近代（鸦片战争至新中国成立）",
+            "description": "1840年至1949年，中国近代化转型时期",
+            "order": 9
+        }
+    },
+    {
+        "model": "map_api.historicalperiod",
+        "pk": 10,
+        "fields": {
+            "name": "现代（1949年至今）",
+            "description": "1949年新中国成立后的现代化发展时期",
+            "order": 10
+        }
+    }
+]

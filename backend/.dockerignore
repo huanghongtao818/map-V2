@@ -1,0 +1,49 @@
+# 排除media目录（通过volume挂载，不需要打包到镜像）
+media/
+
+# 排除数据库文件（通过volume挂载）
+db.sqlite3
+*.sqlite3
+*.db
+
+# 排除Python缓存
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+
+# 排除虚拟环境
+venv/
+env/
+ENV/
+
+# 排除IDE文件
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# 排除日志文件
+*.log
+logs/
+
+# 排除临时文件
+*.tmp
+*.temp
+.DS_Store
+
+# 排除测试文件
+.pytest_cache/
+.coverage
+htmlcov/
+
+# 排除文档
+*.md
+docs/
+
+# 排除其他不必要的文件
+*.bak
+*.backup
+

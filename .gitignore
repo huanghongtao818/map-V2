@@ -1,0 +1,71 @@
+# ============================
+# 历史地图资源库系统 - Git 忽略策略
+# 核心原则：只传代码，不传图片/依赖/临时文件
+# ============================
+
+# ---------- 地图图片（核心忽略项，占 52G+） ----------
+backend/media/maps/
+backend/media/thumbnails/
+backend/media/generated/
+backend/media/temp/
+backend/media/*.csv
+
+# ---------- 原始地图数据目录（占 240G+） ----------
+武汉历史地图集*/
+武汉古旧舆图*/
+
+# ---------- Python ----------
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+*.egg-info/
+dist/
+build/
+*.egg
+
+# ---------- Python 虚拟环境 ----------
+backend/venv/
+backend/venv_dev/
+backend/venv_new/
+.venv/
+
+# ---------- 数据库 ----------
+*.sqlite3
+*.db
+backend/db/
+
+# ---------- Node.js ----------
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+
+# ---------- IDE / 编辑器 ----------
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# ---------- 系统文件 ----------
+.DS_Store
+Thumbs.db
+*.log
+logs/
+
+# ---------- Django 静态文件（collectstatic 生成） ----------
+backend/static/
+
+# ---------- 环境变量 / 密钥 ----------
+.env
+.env.local
+.env.*.local
+
+# ---------- 测试报告 ----------
+test-reports/
+htmlcov/
+.coverage
+coverage.xml
+
+# ---------- Claude Code 会话文件 ----------
+.claude/

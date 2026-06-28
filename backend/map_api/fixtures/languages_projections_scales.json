@@ -1,0 +1,136 @@
+[
+    {
+        "model": "map_api.maplanguage",
+        "pk": 1,
+        "fields": {
+            "name": "中文",
+            "code": "zh"
+        }
+    },
+    {
+        "model": "map_api.maplanguage",
+        "pk": 2,
+        "fields": {
+            "name": "英文",
+            "code": "en"
+        }
+    },
+    {
+        "model": "map_api.maplanguage",
+        "pk": 3,
+        "fields": {
+            "name": "拉丁文",
+            "code": "la"
+        }
+    },
+    {
+        "model": "map_api.maplanguage",
+        "pk": 4,
+        "fields": {
+            "name": "阿拉伯文",
+            "code": "ar"
+        }
+    },
+    {
+        "model": "map_api.maplanguage",
+        "pk": 5,
+        "fields": {
+            "name": "日文",
+            "code": "ja"
+        }
+    },
+    {
+        "model": "map_api.maplanguage",
+        "pk": 6,
+        "fields": {
+            "name": "法文",
+            "code": "fr"
+        }
+    },
+    {
+        "model": "map_api.maplanguage",
+        "pk": 7,
+        "fields": {
+            "name": "德文",
+            "code": "de"
+        }
+    },
+    {
+        "model": "map_api.projectiontype",
+        "pk": 1,
+        "fields": {
+            "name": "墨卡托投影",
+            "description": "圆柱投影的一种，适用于航海导航，但在高纬度地区变形较大"
+        }
+    },
+    {
+        "model": "map_api.projectiontype",
+        "pk": 2,
+        "fields": {
+            "name": "球面投影",
+            "description": "保持地球球面特性的投影方式，适合展示全球范围的地图"
+        }
+    },
+    {
+        "model": "map_api.projectiontype",
+        "pk": 3,
+        "fields": {
+            "name": "平面投影",
+            "description": "将地球表面投影到平面上，适用于小范围区域的地图"
+        }
+    },
+    {
+        "model": "map_api.projectiontype",
+        "pk": 4,
+        "fields": {
+            "name": "圆锥投影",
+            "description": "将地球表面投影到圆锥面上，适用于中纬度地区的地图"
+        }
+    },
+    {
+        "model": "map_api.projectiontype",
+        "pk": 5,
+        "fields": {
+            "name": "等面积投影",
+            "description": "保持面积比例不变的投影方式，适用于面积对比研究"
+        }
+    },
+    {
+        "model": "map_api.projectiontype",
+        "pk": 6,
+        "fields": {
+            "name": "等角投影",
+            "description": "保持角度不变的投影方式，适用于导航和方向研究"
+        }
+    },
+    {
+        "model": "map_api.scalelevel",
+        "pk": 1,
+        "fields": {
+            "name": "大比例尺地图",
+            "description": "比例尺大于1:10000的地图，适用于城市、街区等小范围区域",
+            "range_start": 1,
+            "range_end": 10000
+        }
+    },
+    {
+        "model": "map_api.scalelevel",
+        "pk": 2,
+        "fields": {
+            "name": "中比例尺地图",
+            "description": "比例尺在1:10000到1:100000之间的地图，适用于县市级区域",
+            "range_start": 10000,
+            "range_end": 100000
+        }
+    },
+    {
+        "model": "map_api.scalelevel",
+        "pk": 3,
+        "fields": {
+            "name": "小比例尺地图",
+            "description": "比例尺小于1:100000的地图，适用于省级、国家级等大范围区域",
+            "range_start": 100000,
+            "range_end": null
+        }
+    }
+]

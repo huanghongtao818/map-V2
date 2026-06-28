@@ -1,0 +1,301 @@
+/* 布局系统 - Layout System */
+/* 响应式断点、容器、网格和布局工具类 */
+
+/* 响应式断点混合器 - Responsive Breakpoint Mixins */
+/* 使用 CSS 自定义属性实现响应式设计 */
+
+/* 容器系统 - Container System */
+.container {
+  width: 100%;
+  margin-left: auto;
+  margin-right: auto;
+  padding-left: var(--spacing-4);
+  padding-right: var(--spacing-4);
+}
+
+.container-sm {
+  max-width: var(--container-sm);
+}
+
+.container-md {
+  max-width: var(--container-md);
+}
+
+.container-lg {
+  max-width: var(--container-lg);
+}
+
+.container-xl {
+  max-width: var(--container-xl);
+}
+
+.container-2xl {
+  max-width: var(--container-2xl);
+}
+
+/* 响应式容器 - Responsive Container */
+@media (min-width: 640px) {
+  .container {
+    padding-left: var(--spacing-6);
+    padding-right: var(--spacing-6);
+  }
+}
+
+@media (min-width: 1024px) {
+  .container {
+    padding-left: var(--spacing-8);
+    padding-right: var(--spacing-8);
+  }
+}
+
+@media (min-width: 1280px) {
+  .container {
+    padding-left: var(--spacing-12);
+    padding-right: var(--spacing-12);
+  }
+}
+
+/* CSS Grid 系统 - CSS Grid System */
+.grid {
+  display: grid;
+  gap: var(--spacing-4);
+}
+
+.grid-cols-1 { grid-template-columns: repeat(var(--grid-cols-1), minmax(0, 1fr)); }
+.grid-cols-2 { grid-template-columns: repeat(var(--grid-cols-2), minmax(0, 1fr)); }
+.grid-cols-3 { grid-template-columns: repeat(var(--grid-cols-3), minmax(0, 1fr)); }
+.grid-cols-4 { grid-template-columns: repeat(var(--grid-cols-4), minmax(0, 1fr)); }
+.grid-cols-5 { grid-template-columns: repeat(var(--grid-cols-5), minmax(0, 1fr)); }
+.grid-cols-6 { grid-template-columns: repeat(var(--grid-cols-6), minmax(0, 1fr)); }
+.grid-cols-12 { grid-template-columns: repeat(var(--grid-cols-12), minmax(0, 1fr)); }
+
+/* 自适应网格 - Responsive Grid */
+.grid-auto-fit {
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+}
+
+.grid-auto-fill {
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+}
+
+/* 响应式网格 - Responsive Grid */
+@media (min-width: 640px) {
+  .sm\:grid-cols-1 { grid-template-columns: repeat(var(--grid-cols-1), minmax(0, 1fr)); }
+  .sm\:grid-cols-2 { grid-template-columns: repeat(var(--grid-cols-2), minmax(0, 1fr)); }
+  .sm\:grid-cols-3 { grid-template-columns: repeat(var(--grid-cols-3), minmax(0, 1fr)); }
+  .sm\:grid-cols-4 { grid-template-columns: repeat(var(--grid-cols-4), minmax(0, 1fr)); }
+}
+
+@media (min-width: 768px) {
+  .md\:grid-cols-1 { grid-template-columns: repeat(var(--grid-cols-1), minmax(0, 1fr)); }
+  .md\:grid-cols-2 { grid-template-columns: repeat(var(--grid-cols-2), minmax(0, 1fr)); }
+  .md\:grid-cols-3 { grid-template-columns: repeat(var(--grid-cols-3), minmax(0, 1fr)); }
+  .md\:grid-cols-4 { grid-template-columns: repeat(var(--grid-cols-4), minmax(0, 1fr)); }
+}
+
+@media (min-width: 1024px) {
+  .lg\:grid-cols-1 { grid-template-columns: repeat(var(--grid-cols-1), minmax(0, 1fr)); }
+  .lg\:grid-cols-2 { grid-template-columns: repeat(var(--grid-cols-2), minmax(0, 1fr)); }
+  .lg\:grid-cols-3 { grid-template-columns: repeat(var(--grid-cols-3), minmax(0, 1fr)); }
+  .lg\:grid-cols-4 { grid-template-columns: repeat(var(--grid-cols-4), minmax(0, 1fr)); }
+  .lg\:grid-cols-5 { grid-template-columns: repeat(var(--grid-cols-5), minmax(0, 1fr)); }
+}
+
+@media (min-width: 1280px) {
+  .xl\:grid-cols-1 { grid-template-columns: repeat(var(--grid-cols-1), minmax(0, 1fr)); }
+  .xl\:grid-cols-2 { grid-template-columns: repeat(var(--grid-cols-2), minmax(0, 1fr)); }
+  .xl\:grid-cols-3 { grid-template-columns: repeat(var(--grid-cols-3), minmax(0, 1fr)); }
+  .xl\:grid-cols-4 { grid-template-columns: repeat(var(--grid-cols-4), minmax(0, 1fr)); }
+  .xl\:grid-cols-5 { grid-template-columns: repeat(var(--grid-cols-5), minmax(0, 1fr)); }
+  .xl\:grid-cols-6 { grid-template-columns: repeat(var(--grid-cols-6), minmax(0, 1fr)); }
+}
+
+/* Flexbox 系统 - Flexbox System */
+.flex { display: flex; }
+.inline-flex { display: inline-flex; }
+
+/* Flex 方向 - Flex Direction */
+.flex-row { flex-direction: row; }
+.flex-row-reverse { flex-direction: row-reverse; }
+.flex-col { flex-direction: column; }
+.flex-col-reverse { flex-direction: column-reverse; }
+
+/* Flex 包装 - Flex Wrap */
+.flex-wrap { flex-wrap: wrap; }
+.flex-wrap-reverse { flex-wrap: wrap-reverse; }
+.flex-nowrap { flex-wrap: nowrap; }
+
+/* 对齐 - Justify Content */
+.justify-start { justify-content: flex-start; }
+.justify-end { justify-content: flex-end; }
+.justify-center { justify-content: center; }
+.justify-between { justify-content: space-between; }
+.justify-around { justify-content: space-around; }
+.justify-evenly { justify-content: space-evenly; }
+
+/* 对齐 - Align Items */
+.items-start { align-items: flex-start; }
+.items-end { align-items: flex-end; }
+.items-center { align-items: center; }
+.items-baseline { align-items: baseline; }
+.items-stretch { align-items: stretch; }
+
+/* 对齐 - Align Content */
+.content-start { align-content: flex-start; }
+.content-end { align-content: flex-end; }
+.content-center { align-content: center; }
+.content-between { align-content: space-between; }
+.content-around { align-content: space-around; }
+.content-evenly { align-content: space-evenly; }
+
+/* Flex 增长和收缩 - Flex Grow/Shrink */
+.flex-1 { flex: 1 1 0%; }
+.flex-auto { flex: 1 1 auto; }
+.flex-initial { flex: 0 1 auto; }
+.flex-none { flex: none; }
+
+.flex-grow { flex-grow: 1; }
+.flex-grow-0 { flex-grow: 0; }
+
+.flex-shrink { flex-shrink: 1; }
+.flex-shrink-0 { flex-shrink: 0; }
+
+/* 间距工具 - Gap Utilities */
+.gap-0 { gap: var(--spacing-0); }
+.gap-1 { gap: var(--spacing-1); }
+.gap-2 { gap: var(--spacing-2); }
+.gap-3 { gap: var(--spacing-3); }
+.gap-4 { gap: var(--spacing-4); }
+.gap-5 { gap: var(--spacing-5); }
+.gap-6 { gap: var(--spacing-6); }
+.gap-8 { gap: var(--spacing-8); }
+.gap-10 { gap: var(--spacing-10); }
+.gap-12 { gap: var(--spacing-12); }
+
+.gap-x-0 { column-gap: var(--spacing-0); }
+.gap-x-1 { column-gap: var(--spacing-1); }
+.gap-x-2 { column-gap: var(--spacing-2); }
+.gap-x-3 { column-gap: var(--spacing-3); }
+.gap-x-4 { column-gap: var(--spacing-4); }
+.gap-x-6 { column-gap: var(--spacing-6); }
+.gap-x-8 { column-gap: var(--spacing-8); }
+
+.gap-y-0 { row-gap: var(--spacing-0); }
+.gap-y-1 { row-gap: var(--spacing-1); }
+.gap-y-2 { row-gap: var(--spacing-2); }
+.gap-y-3 { row-gap: var(--spacing-3); }
+.gap-y-4 { row-gap: var(--spacing-4); }
+.gap-y-6 { row-gap: var(--spacing-6); }
+.gap-y-8 { row-gap: var(--spacing-8); }
+
+/* 布局定位 - Layout Positioning */
+.static { position: static; }
+.fixed { position: fixed; }
+.absolute { position: absolute; }
+.relative { position: relative; }
+.sticky { position: sticky; }
+
+/* 层级 - Z-Index */
+.z-0 { z-index: 0; }
+.z-10 { z-index: 10; }
+.z-20 { z-index: 20; }
+.z-30 { z-index: 30; }
+.z-40 { z-index: 40; }
+.z-50 { z-index: 50; }
+.z-auto { z-index: auto; }
+
+.z-dropdown { z-index: var(--z-dropdown); }
+.z-sticky { z-index: var(--z-sticky); }
+.z-fixed { z-index: var(--z-fixed); }
+.z-modal { z-index: var(--z-modal); }
+
+/* 尺寸 - Sizing */
+.w-auto { width: auto; }
+.w-full { width: 100%; }
+.w-screen { width: 100vw; }
+
+.h-auto { height: auto; }
+.h-full { height: 100%; }
+.h-screen { height: 100vh; }
+
+.min-w-0 { min-width: 0; }
+.min-w-full { min-width: 100%; }
+.min-h-0 { min-height: 0; }
+.min-h-full { min-height: 100%; }
+.min-h-screen { min-height: 100vh; }
+
+.max-w-xs { max-width: 20rem; }
+.max-w-sm { max-width: 24rem; }
+.max-w-md { max-width: 28rem; }
+.max-w-lg { max-width: 32rem; }
+.max-w-xl { max-width: 36rem; }
+.max-w-2xl { max-width: 42rem; }
+.max-w-3xl { max-width: 48rem; }
+.max-w-4xl { max-width: 56rem; }
+.max-w-5xl { max-width: 64rem; }
+.max-w-6xl { max-width: 72rem; }
+.max-w-7xl { max-width: 80rem; }
+.max-w-full { max-width: 100%; }
+
+.max-h-xs { max-height: 20rem; }
+.max-h-sm { max-height: 24rem; }
+.max-h-md { max-height: 28rem; }
+.max-h-lg { max-height: 32rem; }
+.max-h-xl { max-height: 36rem; }
+.max-h-2xl { max-height: 42rem; }
+.max-h-3xl { max-height: 48rem; }
+.max-h-4xl { max-height: 56rem; }
+.max-h-full { max-height: 100%; }
+.max-h-screen { max-height: 100vh; }
+
+/* 溢出 - Overflow */
+.overflow-auto { overflow: auto; }
+.overflow-hidden { overflow: hidden; }
+.overflow-visible { overflow: visible; }
+.overflow-scroll { overflow: scroll; }
+.overflow-x-auto { overflow-x: auto; }
+.overflow-y-auto { overflow-y: auto; }
+.overflow-x-hidden { overflow-x: hidden; }
+.overflow-y-hidden { overflow-y: hidden; }
+
+/* 响应式显示/隐藏 - Responsive Display */
+.block { display: block; }
+.inline-block { display: inline-block; }
+.inline { display: inline; }
+.hidden { display: none; }
+
+@media (min-width: 640px) {
+  .sm\:block { display: block; }
+  .sm\:inline-block { display: inline-block; }
+  .sm\:inline { display: inline; }
+  .sm\:flex { display: flex; }
+  .sm\:grid { display: grid; }
+  .sm\:hidden { display: none; }
+}
+
+@media (min-width: 768px) {
+  .md\:block { display: block; }
+  .md\:inline-block { display: inline-block; }
+  .md\:inline { display: inline; }
+  .md\:flex { display: flex; }
+  .md\:grid { display: grid; }
+  .md\:hidden { display: none; }
+}
+
+@media (min-width: 1024px) {
+  .lg\:block { display: block; }
+  .lg\:inline-block { display: inline-block; }
+  .lg\:inline { display: inline; }
+  .lg\:flex { display: flex; }
+  .lg\:grid { display: grid; }
+  .lg\:hidden { display: none; }
+}
+
+@media (min-width: 1280px) {
+  .xl\:block { display: block; }
+  .xl\:inline-block { display: inline-block; }
+  .xl\:inline { display: inline; }
+  .xl\:flex { display: flex; }
+  .xl\:grid { display: grid; }
+  .xl\:hidden { display: none; }
+}

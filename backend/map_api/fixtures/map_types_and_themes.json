@@ -1,0 +1,146 @@
+[
+    {
+        "model": "map_api.maptype",
+        "pk": 1,
+        "fields": {
+            "name": "政治地图",
+            "description": "展示行政区划、边界、首都等政治地理信息的地图",
+            "order": 1
+        }
+    },
+    {
+        "model": "map_api.maptype",
+        "pk": 2,
+        "fields": {
+            "name": "地形图",
+            "description": "展示地形、地貌、高程等自然地理特征的地图",
+            "order": 2
+        }
+    },
+    {
+        "model": "map_api.maptype",
+        "pk": 3,
+        "fields": {
+            "name": "交通图",
+            "description": "展示道路、铁路、航线等交通网络的地图",
+            "order": 3
+        }
+    },
+    {
+        "model": "map_api.maptype",
+        "pk": 4,
+        "fields": {
+            "name": "军事地图",
+            "description": "展示军事设施、战役、防御工事等军事信息的地图",
+            "order": 4
+        }
+    },
+    {
+        "model": "map_api.maptype",
+        "pk": 5,
+        "fields": {
+            "name": "航海图",
+            "description": "展示海洋、航线、港口等航海信息的地图",
+            "order": 5
+        }
+    },
+    {
+        "model": "map_api.maptype",
+        "pk": 6,
+        "fields": {
+            "name": "气候图",
+            "description": "展示气候、气温、降水等气象信息的地图",
+            "order": 6
+        }
+    },
+    {
+        "model": "map_api.maptype",
+        "pk": 7,
+        "fields": {
+            "name": "经济地图",
+            "description": "展示经济、资源、产业等经济信息的地图",
+            "order": 7
+        }
+    },
+    {
+        "model": "map_api.maptype",
+        "pk": 8,
+        "fields": {
+            "name": "人文地图",
+            "description": "展示人口、民族、文化等人文信息的地图",
+            "order": 8
+        }
+    },
+    {
+        "model": "map_api.maptype",
+        "pk": 9,
+        "fields": {
+            "name": "专题地图",
+            "description": "针对特定主题制作的地图",
+            "order": 9
+        }
+    },
+    {
+        "model": "map_api.maptheme",
+        "pk": 1,
+        "fields": {
+            "name": "战争与军事",
+            "description": "与战争、军事行动、军事设施相关的地图",
+            "order": 1
+        }
+    },
+    {
+        "model": "map_api.maptheme",
+        "pk": 2,
+        "fields": {
+            "name": "贸易与经济",
+            "description": "与贸易路线、经济活动、商业中心相关的地图",
+            "order": 2
+        }
+    },
+    {
+        "model": "map_api.maptheme",
+        "pk": 3,
+        "fields": {
+            "name": "宗教与文化",
+            "description": "与宗教传播、文化交流、文明发展相关的地图",
+            "order": 3
+        }
+    },
+    {
+        "model": "map_api.maptheme",
+        "pk": 4,
+        "fields": {
+            "name": "探险与发现",
+            "description": "与地理探险、航海发现、考古发掘相关的地图",
+            "order": 4
+        }
+    },
+    {
+        "model": "map_api.maptheme",
+        "pk": 5,
+        "fields": {
+            "name": "移民与人口",
+            "description": "与人口迁移、民族分布、人口变迁相关的地图",
+            "order": 5
+        }
+    },
+    {
+        "model": "map_api.maptheme",
+        "pk": 6,
+        "fields": {
+            "name": "科技发展",
+            "description": "与科技进步、工业革命、技术传播相关的地图",
+            "order": 6
+        }
+    },
+    {
+        "model": "map_api.maptheme",
+        "pk": 7,
+        "fields": {
+            "name": "自然灾害",
+            "description": "与地震、洪水、火山等自然灾害相关的地图",
+            "order": 7
+        }
+    }
+]

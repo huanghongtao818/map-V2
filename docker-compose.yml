@@ -1,0 +1,60 @@
+version: '3.8'
+
+services:
+  frontend:
+    build: 
+      context: ./frontend
+      dockerfile: Dockerfile
+      target: production
+    container_name: map-frontend-prod
+    restart: unless-stopped
+    volumes:
+      - frontend_build:/usr/share/nginx/html
+
+  backend:
+    build: 
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: map-backend-prod
+    restart: unless-stopped
+    volumes:
+      - ./backend/db.sqlite3:/app/db.sqlite3:rw
+      - ./backend/media:/app/media:rw
+      - static_data:/app/static:rw
+      # 地图源文件目录（只读）
+      - ./武汉古旧舆图（整理版）:/app/maps_source:ro
+    environment:
+      - DEBUG=0
+      - DJANGO_ENV=production
+      - DJANGO_ALLOWED_HOSTS=localhost,127.0.0.1,192.168.202.8,backend,map-backend-prod
+      - PYTHONUNBUFFERED=1
+      - DJANGO_SETTINGS_MODULE=historical_map.settings
+      - CSRF_TRUSTED_ORIGINS=http://localhost:8077,http://192.168.202.8:8077
+
+  nginx:
+    image: nginx:stable-alpine
+    container_name: map-nginx-prod
+    restart: unless-stopped
+    ports:
+      - "8077:80"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - frontend_build:/usr/share/nginx/html:ro
+      - ./backend/media:/usr/share/nginx/media:ro
+      - static_data:/usr/share/nginx/static:ro
+    depends_on:
+      - frontend
+      - backend
+    # 添加host网络访问权限
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+volumes:
+  frontend_build:
+    driver: local
+  static_data:
+    driver: local
+
+networks:
+  default:
+    name: map-network-prod

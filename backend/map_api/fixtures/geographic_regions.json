@@ -1,0 +1,202 @@
+[
+    {
+        "model": "map_api.geographicregion",
+        "pk": 1,
+        "fields": {
+            "name": "全球地图",
+            "description": "覆盖全球范围的地图",
+            "parent": null,
+            "order": 1
+        }
+    },
+    {
+        "model": "map_api.geographicregion",
+        "pk": 2,
+        "fields": {
+            "name": "亚洲地图",
+            "description": "亚洲区域地图",
+            "parent": null,
+            "order": 2
+        }
+    },
+    {
+        "model": "map_api.geographicregion",
+        "pk": 3,
+        "fields": {
+            "name": "欧洲地图",
+            "description": "欧洲区域地图",
+            "parent": null,
+            "order": 3
+        }
+    },
+    {
+        "model": "map_api.geographicregion",
+        "pk": 4,
+        "fields": {
+            "name": "非洲地图",
+            "description": "非洲区域地图",
+            "parent": null,
+            "order": 4
+        }
+    },
+    {
+        "model": "map_api.geographicregion",
+        "pk": 5,
+        "fields": {
+            "name": "美洲地图",
+            "description": "美洲区域地图",
+            "parent": null,
+            "order": 5
+        }
+    },
+    {
+        "model": "map_api.geographicregion",
+        "pk": 6,
+        "fields": {
+            "name": "大洋洲地图",
+            "description": "大洋洲区域地图",
+            "parent": null,
+            "order": 6
+        }
+    },
+    {
+        "model": "map_api.geographicregion",
+        "pk": 7,
+        "fields": {
+            "name": "极地地区",
+            "description": "南极和北极地区地图",
+            "parent": null,
+            "order": 7
+        }
+    },
+    {
+        "model": "map_api.geographicregion",
+        "pk": 8,
+        "fields": {
+            "name": "中国",
+            "description": "中国地图",
+            "parent": 2,
+            "order": 1
+        }
+    },
+    {
+        "model": "map_api.geographicregion",
+        "pk": 9,
+        "fields": {
+            "name": "华北地区",
+            "description": "包括北京、天津、河北、山西、内蒙古",
+            "parent": 8,
+            "order": 1
+        }
+    },
+    {
+        "model": "map_api.geographicregion",
+        "pk": 10,
+        "fields": {
+            "name": "东北地区",
+            "description": "包括辽宁、吉林、黑龙江",
+            "parent": 8,
+            "order": 2
+        }
+    },
+    {
+        "model": "map_api.geographicregion",
+        "pk": 11,
+        "fields": {
+            "name": "华东地区",
+            "description": "包括上海、江苏、浙江、安徽、福建、江西、山东",
+            "parent": 8,
+            "order": 3
+        }
+    },
+    {
+        "model": "map_api.geographicregion",
+        "pk": 12,
+        "fields": {
+            "name": "华中地区",
+            "description": "包括河南、湖北、湖南",
+            "parent": 8,
+            "order": 4
+        }
+    },
+    {
+        "model": "map_api.geographicregion",
+        "pk": 13,
+        "fields": {
+            "name": "华南地区",
+            "description": "包括广东、广西、海南",
+            "parent": 8,
+            "order": 5
+        }
+    },
+    {
+        "model": "map_api.geographicregion",
+        "pk": 14,
+        "fields": {
+            "name": "西南地区",
+            "description": "包括重庆、四川、贵州、云南、西藏",
+            "parent": 8,
+            "order": 6
+        }
+    },
+    {
+        "model": "map_api.geographicregion",
+        "pk": 15,
+        "fields": {
+            "name": "西北地区",
+            "description": "包括陕西、甘肃、青海、宁夏、新疆",
+            "parent": 8,
+            "order": 7
+        }
+    },
+    {
+        "model": "map_api.geographicregion",
+        "pk": 16,
+        "fields": {
+            "name": "港澳台地区",
+            "description": "包括香港、澳门、台湾",
+            "parent": 8,
+            "order": 8
+        }
+    },
+    {
+        "model": "map_api.geographicregion",
+        "pk": 17,
+        "fields": {
+            "name": "北美洲",
+            "description": "北美洲地区地图",
+            "parent": 5,
+            "order": 1
+        }
+    },
+    {
+        "model": "map_api.geographicregion",
+        "pk": 18,
+        "fields": {
+            "name": "南美洲",
+            "description": "南美洲地区地图",
+            "parent": 5,
+            "order": 2
+        }
+    },
+    {
+        "model": "map_api.geographicregion",
+        "pk": 19,
+        "fields": {
+            "name": "东亚",
+            "description": "包括中国、日本、朝鲜半岛等",
+            "parent": 2,
+            "order": 2
+        }
+    },
+    {
+        "model": "map_api.geographicregion",
+        "pk": 20,
+        "fields": {
+            "name": "东南亚",
+            "description": "包括越南、泰国、印度尼西亚等",
+            "parent": 2,
+            "order": 3
+        }
+    }
+]
