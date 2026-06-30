@@ -171,6 +171,8 @@ class MapStitcher:
 
         # cv2.Stitcher SCANS 模式（适合平面扫描件，仿射变换）
         stitcher = cv2.Stitcher.create(cv2.Stitcher_SCANS)
+        # 关键：降低置信度阈值到 0.3（默认 1.0 太高，地图扫描件常被丢切片）
+        stitcher.setPanoConfidenceThresh(0.3)
         status, pano = stitcher.stitch(imgs)
 
         if status != cv2.Stitcher_OK:

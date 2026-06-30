@@ -79,18 +79,14 @@ class HistoricalMapListSerializer(serializers.ModelSerializer):
         )
 
     def get_map_file_url(self, obj):
+        """返回相对 URL（前端 Vite 代理转发 /media/ 到后端）"""
         if obj.map_file:
-            request = self.context.get('request')
-            if request:
-                return request.build_absolute_uri(obj.map_file.url)
             return obj.map_file.url
         return None
 
     def get_thumbnail_url(self, obj):
+        """返回相对 URL"""
         if obj.thumbnail:
-            request = self.context.get('request')
-            if request:
-                return request.build_absolute_uri(obj.thumbnail.url)
             return obj.thumbnail.url
         return None
 
@@ -107,26 +103,35 @@ class HistoricalMapDetailSerializer(serializers.ModelSerializer):
     scale_level = ScaleLevelSerializer(read_only=True)
     map_file_url = serializers.SerializerMethodField()
     thumbnail_url = serializers.SerializerMethodField()
-    
+    # 覆盖 FileField/ImageField，返回相对 URL（前端 Vite 代理 /media/ 到后端）
+    map_file = serializers.SerializerMethodField()
+    thumbnail = serializers.SerializerMethodField()
+
     class Meta:
         model = HistoricalMap
         fields = '__all__'
-        read_only_fields = ('created_at', 'updated_at', 'view_count', 
+        read_only_fields = ('created_at', 'updated_at', 'view_count',
                           'download_count', 'average_rating')
 
-    def get_map_file_url(self, obj):
+    def get_map_file(self, obj):
         if obj.map_file:
-            request = self.context.get('request')
-            if request:
-                return request.build_absolute_uri(obj.map_file.url)
+            return obj.map_file.url
+        return None
+
+    def get_thumbnail(self, obj):
+        if obj.thumbnail:
+            return obj.thumbnail.url
+        return None
+
+    def get_map_file_url(self, obj):
+        """返回相对 URL（前端 Vite 代理转发 /media/ 到后端）"""
+        if obj.map_file:
             return obj.map_file.url
         return None
 
     def get_thumbnail_url(self, obj):
+        """返回相对 URL"""
         if obj.thumbnail:
-            request = self.context.get('request')
-            if request:
-                return request.build_absolute_uri(obj.thumbnail.url)
             return obj.thumbnail.url
         return None
 

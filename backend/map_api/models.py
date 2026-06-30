@@ -208,6 +208,8 @@ class HistoricalMap(models.Model):
         ])
     error_message = models.TextField('错误信息', blank=True, null=True)
     preview_path = models.CharField('预览图路径', max_length=500, blank=True, null=True)
+    additional_images = models.TextField('附加图片路径列表', blank=True, default='',
+        help_text='多图记录的所有图片路径，分号分隔')
 
     # 使用统计
     view_count = models.IntegerField('浏览次数', default=0)
