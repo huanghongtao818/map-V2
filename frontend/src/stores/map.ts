@@ -17,52 +17,60 @@ export const useMapStore = defineStore('map', () => {
   const loading = ref(false)
   const totalMaps = ref(0)
   const currentPage = ref(1)
-  const pageSize = ref(12)
+  const pageSize = ref(30)
   const categories = ref<Categories | null>(null)
   const mapStats = ref<MapStats | null>(null)
-  
+
   // 筛选条件
   const filters = ref<MapQueryParams>({
     search: '',
     historical_period: undefined,
+    historical_period_search: undefined,
     map_type: undefined,
     ordering: '-created_at'
   })
 
   // 计算属性
-  const hasMore = computed(() => {
-    return totalMaps.value > maps.value.length
-  })
+  const hasMore = computed(() => maps.value.length < totalMaps.value)
 
-  const totalPages = computed(() => {
-    return Math.ceil(totalMaps.value / pageSize.value)
-  })
-
-  // 方法
-  const fetchMaps = async (resetPage: boolean = false) => {
-    if (resetPage) {
-      currentPage.value = 1
-      maps.value = []
-    }
-
+  // 首次加载 / 筛选变更时：清空重新拉
+  const fetchMaps = async () => {
     loading.value = true
+    currentPage.value = 1
+    try {
+      const response = await mapApi.getMaps({
+        page: 1,
+        page_size: pageSize.value,
+        ...filters.value
+      })
+      maps.value = response.data
+      totalMaps.value = response.total || 0
+      return response.data
+    } catch (error) {
+      console.error('Failed to fetch maps:', error)
+      return []
+    } finally {
+      loading.value = false
+    }
+  }
+
+  // 无限滚动：追加下一页
+  const loadMore = async () => {
+    if (loading.value || !hasMore.value) return
+    loading.value = true
+    currentPage.value++
     try {
       const response = await mapApi.getMaps({
         page: currentPage.value,
         page_size: pageSize.value,
         ...filters.value
       })
-      
-      if (resetPage) {
-        maps.value = response.data
-      } else {
-        maps.value = [...maps.value, ...response.data]
-      }
-      
+      maps.value = [...maps.value, ...response.data]
       totalMaps.value = response.total || 0
       return response.data
     } catch (error) {
-      console.error('Failed to fetch maps:', error)
+      console.error('Failed to load more:', error)
+      currentPage.value--
       return []
     } finally {
       loading.value = false
@@ -85,7 +93,6 @@ export const useMapStore = defineStore('map', () => {
 
   const fetchCategories = async () => {
     try {
-      // 获取各个分类的数据
       const [typesResponse, periodsResponse] = await Promise.all([
         mapApi.getMapTypes(),
         mapApi.getHistoricalPeriods()
@@ -94,7 +101,6 @@ export const useMapStore = defineStore('map', () => {
       categories.value = {
         map_types: typesResponse.data,
         historical_periods: periodsResponse.data,
-        // 这里可以根据需要添加其他分类
         geographic_regions: [],
         themes: [],
         cartographers: [],
@@ -121,36 +127,32 @@ export const useMapStore = defineStore('map', () => {
     }
   }
 
+  // 兼容旧接口
   const searchMaps = async (query: string) => {
-    filters.value.search = query
-    return await fetchMaps(true)
+    filters.value.search = query || undefined
+    return fetchMaps()
   }
 
   const filterByPeriod = async (periodId: number | undefined) => {
     filters.value.historical_period = periodId
-    return await fetchMaps(true)
+    return fetchMaps()
   }
 
   const filterByType = async (typeId: number | undefined) => {
     filters.value.map_type = typeId
-    return await fetchMaps(true)
+    return fetchMaps()
   }
 
   const setOrdering = async (field: string) => {
     filters.value.ordering = field
-    return await fetchMaps(true)
-  }
-
-  const loadMore = async () => {
-    if (loading.value || !hasMore.value) return
-    currentPage.value++
-    await fetchMaps()
+    return fetchMaps()
   }
 
   const resetFilters = () => {
     filters.value = {
       search: '',
       historical_period: undefined,
+      historical_period_search: undefined,
       map_type: undefined,
       ordering: '-created_at'
     }
@@ -220,10 +222,10 @@ export const useMapStore = defineStore('map', () => {
 
     // 计算属性
     hasMore,
-    totalPages,
 
     // 方法
     fetchMaps,
+    loadMore,
     fetchMapDetail,
     fetchCategories,
     fetchMapStats,
@@ -231,7 +233,6 @@ export const useMapStore = defineStore('map', () => {
     filterByPeriod,
     filterByType,
     setOrdering,
-    loadMore,
     resetFilters,
     clearCache,
     createMap,

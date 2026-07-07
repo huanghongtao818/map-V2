@@ -30,6 +30,7 @@ from .serializers import (
 class HistoricalMapFilter(django_filters.FilterSet):
     """地图过滤器"""
     historical_period = django_filters.NumberFilter(field_name='historical_period__id')
+    historical_period_search = django_filters.CharFilter(field_name='historical_period__name', lookup_expr='icontains')
     geographic_region = django_filters.NumberFilter(field_name='geographic_regions__id')
     map_type = django_filters.NumberFilter(field_name='map_type__id')
     theme = django_filters.NumberFilter(field_name='themes__id')
@@ -44,7 +45,7 @@ class HistoricalMapFilter(django_filters.FilterSet):
 
     class Meta:
         model = HistoricalMap
-        fields = ['historical_period', 'geographic_region', 'map_type', 'theme',
+        fields = ['historical_period', 'historical_period_search', 'geographic_region', 'map_type', 'theme',
                  'cartographer', 'language', 'projection', 'scale_level',
                  'min_rating', 'max_rating', 'start_date', 'end_date']
 

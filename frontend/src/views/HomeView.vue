@@ -1,63 +1,111 @@
-<!-- 新的响应式布局 -->
 <template>
   <div class="home">
     <div class="home-container">
-      <!-- 主要内容区 -->
       <main class="home-main">
-        <!-- 水平筛选栏 -->
-        <section class="filters-section">
-          <HorizontalFilterBarSimple
-            :categories="categories"
-            @search="handleSearch"
-            @type-change="handleTypeChange"
-            @ordering-change="handleOrderingChange"
-            @reset="handleResetFilters"
+        <!-- 顶部一排：标题 + 筛选 + 视图切换 -->
+        <section class="top-bar">
+          <h2 class="maps-title">全部地图（共 {{ mapStore.totalMaps.toLocaleString() }} 幅）</h2>
+
+          <el-input
+            v-model="localSearch"
+            placeholder="搜索地图..."
+            clearable
+            :prefix-icon="Search"
+            class="search-input"
+            @input="handleSearchDebounced"
+            @clear="handleSearchClear"
+            @keyup.enter="doSearch"
           />
+          <el-button type="primary" @click="doSearch">
+            <el-icon><Search /></el-icon>
+          </el-button>
+
+          <el-select
+            v-model="localPeriod"
+            placeholder="历史时期"
+            clearable
+            class="filter-select period-select"
+            @change="handlePeriodChange"
+          >
+            <el-option
+              v-for="p in STANDARD_PERIODS"
+              :key="p.value"
+              :label="p.label"
+              :value="p.value"
+            />
+          </el-select>
+
+          <el-select
+            v-model="localType"
+            placeholder="地图类型"
+            clearable
+            filterable
+            class="filter-select"
+            @change="handleTypeChange"
+          >
+            <el-option
+              v-for="type in categories?.map_types"
+              :key="type.id"
+              :label="type.name"
+              :value="type.id"
+            />
+          </el-select>
+
+          <el-select
+            v-model="localOrdering"
+            class="filter-select"
+            @change="handleOrderingChange"
+          >
+            <el-option value="-publication_date" label="年代 新→旧" />
+            <el-option value="publication_date" label="年代 旧→新" />
+            <el-option value="-created_at" label="最新上传" />
+            <el-option value="created_at" label="最早上传" />
+            <el-option value="-view_count" label="最多浏览" />
+            <el-option value="-average_rating" label="最高评分" />
+          </el-select>
+
+          <el-button v-if="hasActiveFilters" @click="handleResetFilters" size="small">
+            重置
+          </el-button>
+
+          <el-button-group class="view-toggle">
+            <el-button
+              :type="viewMode === 'grid' ? 'primary' : 'default'"
+              @click="viewMode = 'grid'"
+              title="网格视图"
+            >
+              <el-icon><Grid /></el-icon>
+            </el-button>
+            <el-button
+              :type="viewMode === 'list' ? 'primary' : 'default'"
+              @click="viewMode = 'list'"
+              title="列表视图"
+            >
+              <el-icon><List /></el-icon>
+            </el-button>
+          </el-button-group>
         </section>
 
-  
+        <!-- 活动筛选标签 -->
+        <div v-if="activeFilterTags.length" class="active-filters">
+          <el-tag
+            v-for="tag in activeFilterTags"
+            :key="tag.key"
+            closable
+            size="small"
+            @close="tag.clear"
+          >
+            {{ tag.label }}
+          </el-tag>
+        </div>
+
         <!-- 地图内容区域 -->
         <section class="maps-section">
-          <div class="maps-header">
-            <div class="maps-info">
-              <h2 class="maps-title">
-                {{ getPageTitle }}
-              </h2>
-              <p v-if="mapStore.maps.length > 0" class="maps-count">
-                共找到 {{ mapStore.maps.length }} 张地图
-              </p>
-            </div>
-            <div class="maps-actions">
-              <el-button-group>
-                <el-button
-                  :type="viewMode === 'grid' ? 'primary' : 'default'"
-                  @click="viewMode = 'grid'"
-                  title="网格视图"
-                >
-                  <el-icon><Grid /></el-icon>
-                </el-button>
-                <el-button
-                  :type="viewMode === 'list' ? 'primary' : 'default'"
-                  @click="viewMode = 'list'"
-                  title="列表视图"
-                >
-                  <el-icon><List /></el-icon>
-                </el-button>
-              </el-button-group>
-            </div>
-          </div>
-
-          <!-- 地图网格/列表 -->
-          <div v-loading="mapStore.loading" class="maps-container">
+          <div v-loading="mapStore.loading && mapStore.maps.length === 0" class="maps-container">
             <!-- 网格视图 -->
             <div v-if="viewMode === 'grid'" class="maps-grid">
               <template v-if="mapStore.maps && mapStore.maps.length > 0">
-                <div
-                  v-for="(map, index) in mapStore.maps"
-                  :key="map.id"
-                  class="map-item"
-                  :ref="index === mapStore.maps.length - 3 ? setTarget : null"
-                >
+                <div v-for="map in mapStore.maps" :key="map.id" class="map-item">
                   <MapCard
                     :map="map"
                     :is-collected="isCollected(map.id)"
@@ -67,20 +115,12 @@
                   />
                 </div>
               </template>
-              <el-empty
-                v-else
-                description="暂无地图"
-                :image-size="120"
-              >
+              <el-empty v-else description="暂无地图" :image-size="120">
                 <template #description>
                   <p class="empty-description">
-                    {{ getEmptyMessage }}
+                    暂无地图，请上传地图或调整筛选条件
                   </p>
-                  <el-button
-                    type="primary"
-                    @click="handleResetFilters"
-                    class="reset-filters-btn"
-                  >
+                  <el-button type="primary" @click="handleResetFilters" class="reset-filters-btn">
                     重置筛选条件
                   </el-button>
                 </template>
@@ -90,11 +130,7 @@
             <!-- 列表视图 -->
             <div v-else class="maps-list">
               <template v-if="mapStore.maps && mapStore.maps.length > 0">
-                <div
-                  v-for="(map, index) in mapStore.maps"
-                  :key="map.id"
-                  :ref="index === mapStore.maps.length - 1 ? setTarget : null"
-                >
+                <div v-for="map in mapStore.maps" :key="map.id">
                   <MapListItem
                     :map="map"
                     :is-collected="isCollected(map.id)"
@@ -104,20 +140,12 @@
                   />
                 </div>
               </template>
-              <el-empty
-                v-else
-                description="暂无地图"
-                :image-size="120"
-              >
+              <el-empty v-else description="暂无地图" :image-size="120">
                 <template #description>
                   <p class="empty-description">
-                    {{ getEmptyMessage }}
+                    暂无地图，请上传地图或调整筛选条件
                   </p>
-                  <el-button
-                    type="primary"
-                    @click="handleResetFilters"
-                    class="reset-filters-btn"
-                  >
+                  <el-button type="primary" @click="handleResetFilters" class="reset-filters-btn">
                     重置筛选条件
                   </el-button>
                 </template>
@@ -125,25 +153,16 @@
             </div>
           </div>
 
-          <!-- 加载状态指示器 -->
-          <div v-if="isLoadingMore" class="loading-indicator">
+          <!-- 加载更多触发器 -->
+          <div ref="sentinelRef" class="scroll-sentinel"></div>
+
+          <!-- 加载中 / 已到底 -->
+          <div v-if="mapStore.loading && mapStore.maps.length > 0" class="loading-more">
             <el-icon class="is-loading"><Loading /></el-icon>
-            <span>加载更多...</span>
+            <span>加载中...</span>
           </div>
-
-          <!-- 无限滚动触发器（隐藏） -->
-          <div ref="scrollTarget" class="scroll-trigger"></div>
-
-          <!-- 加载更多 -->
-          <div v-if="mapStore.hasMore" class="load-more-section">
-            <el-button
-              :loading="mapStore.loading"
-              @click="loadMore"
-              size="large"
-              class="load-more-btn"
-            >
-              {{ mapStore.loading ? '加载中...' : '加载更多' }}
-            </el-button>
+          <div v-else-if="!mapStore.hasMore && mapStore.maps.length > 0" class="no-more">
+            已加载全部 {{ mapStore.totalMaps.toLocaleString() }} 幅地图
           </div>
         </section>
       </main>
@@ -239,16 +258,36 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue'
+import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, FormInstance, FormRules } from 'element-plus'
-import { UploadFilled, Grid, List, Upload, Loading } from '@element-plus/icons-vue'
+import { UploadFilled, Grid, List, Search, Loading } from '@element-plus/icons-vue'
 import { useMapStore } from '@/stores/map'
 import { useUserStore } from '@/stores/user'
-import HorizontalFilterBarSimple from '@/components/HorizontalFilterBar-simple.vue'
 import MapCard from '@/components/MapCard.vue'
 import MapListItem from '@/components/MapListItem.vue'
-import type { MapListItem as MapListItemType, Categories, MapStats } from '@/types/map'
+import type { MapListItem as MapListItemType, Categories, MapQueryParams } from '@/types/map'
+
+// 标准中国历史朝代表
+const STANDARD_PERIODS = [
+  { value: '先秦', label: '先秦（？—前221）' },
+  { value: '秦', label: '秦（前221—前207）' },
+  { value: '汉', label: '汉（前202—220）' },
+  { value: '三国', label: '三国（220—280）' },
+  { value: '晋', label: '晋（265—420）' },
+  { value: '南北朝', label: '南北朝（420—589）' },
+  { value: '隋', label: '隋（581—618）' },
+  { value: '唐', label: '唐（618—907）' },
+  { value: '五代十国', label: '五代十国（907—979）' },
+  { value: '宋', label: '宋（960—1279）' },
+  { value: '辽', label: '辽（916—1125）' },
+  { value: '金', label: '金（1115—1234）' },
+  { value: '元', label: '元（1271—1368）' },
+  { value: '明', label: '明（1368—1644）' },
+  { value: '清', label: '清（1644—1912）' },
+  { value: '民国', label: '中华民国（1912—1949）' },
+  { value: '现代', label: '现代（1949—）' },
+]
 
 const router = useRouter()
 const mapStore = useMapStore()
@@ -258,78 +297,134 @@ const userStore = useUserStore()
 const collectedMaps = ref<Set<number>>(new Set())
 const selectedMaps = ref<Set<number>>(new Set())
 
-// 筛选状态
-const selectedType = ref<number | null>(null)
-const searchQuery = ref('')
-
 // 视图模式
 const viewMode = ref<'grid' | 'list'>('grid')
 
-// 数据状态
+// 分类数据
 const categories = ref<Categories | null>(null)
-const mapStats = ref<MapStats | null>(null)
 
-// 安全的无限滚动实现
-const scrollTarget = ref<Element | null>(null)
-const scrollLoading = ref(false)
-const isScrollListenerActive = ref(false)
+// 本地筛选状态
+const localSearch = ref('')
+const localPeriod = ref<string>('')
+const localType = ref<number | undefined>(undefined)
+const localOrdering = ref('-publication_date')
 
-// 检查是否需要加载更多
-const checkAndLoadMore = async () => {
-  if (!scrollLoading.value && mapStore.hasMore && !mapStore.loading) {
-    scrollLoading.value = true
-    try {
-      await mapStore.loadMore()
-    } catch (error) {
-      console.error('Failed to load more:', error)
-    } finally {
-      scrollLoading.value = false
+// 无限滚动 — IntersectionObserver
+const sentinelRef = ref<HTMLElement | null>(null)
+let observer: IntersectionObserver | null = null
+
+const setupObserver = () => {
+  if (observer) observer.disconnect()
+  if (!sentinelRef.value) return
+
+  observer = new IntersectionObserver(
+    (entries) => {
+      if (entries[0]?.isIntersecting && mapStore.hasMore && !mapStore.loading) {
+        mapStore.loadMore()
+      }
+    },
+    { rootMargin: '200px' }
+  )
+  observer.observe(sentinelRef.value)
+}
+
+// 防抖
+let debounceTimer: ReturnType<typeof setTimeout> | null = null
+const handleSearchDebounced = () => {
+  if (debounceTimer) clearTimeout(debounceTimer)
+  debounceTimer = setTimeout(() => applyFilters(), 300)
+}
+
+const handleSearchClear = () => {
+  localSearch.value = ''
+  applyFilters()
+}
+
+const doSearch = () => applyFilters()
+const handlePeriodChange = () => applyFilters()
+const handleTypeChange = () => applyFilters()
+const handleOrderingChange = () => applyFilters()
+
+const applyFilters = () => {
+  mapStore.resetFilters()
+  mapStore.filters = {
+    ...mapStore.filters,
+    search: localSearch.value || undefined,
+    historical_period_search: localPeriod.value || undefined,
+    map_type: localType.value,
+    ordering: localOrdering.value,
+  }
+  mapStore.fetchMaps()
+}
+
+// 活动筛选
+const hasActiveFilters = computed(() => {
+  return !!localSearch.value || !!localPeriod.value || !!localType.value
+})
+
+const activeFilterTags = computed(() => {
+  const tags: { key: string; label: string; clear: () => void }[] = []
+
+  if (localPeriod.value) {
+    tags.push({
+      key: 'period',
+      label: localPeriod.value,
+      clear: () => { localPeriod.value = ''; applyFilters() }
+    })
+  }
+
+  if (localType.value) {
+    const type = categories.value?.map_types?.find(t => t.id === localType.value)
+    tags.push({
+      key: 'type',
+      label: type?.name || String(localType.value),
+      clear: () => { localType.value = undefined; applyFilters() }
+    })
+  }
+
+  return tags
+})
+
+// 重置筛选
+const handleResetFilters = () => {
+  localSearch.value = ''
+  localPeriod.value = ''
+  localType.value = undefined
+  localOrdering.value = '-publication_date'
+  applyFilters()
+}
+
+// 收藏
+const isCollected = (mapId: number): boolean => collectedMaps.value.has(mapId)
+const handleCollect = (map: MapListItemType) => {
+  if (collectedMaps.value.has(map.id)) {
+    collectedMaps.value.delete(map.id)
+  } else {
+    collectedMaps.value.add(map.id)
+  }
+}
+
+// 选择对比
+const isSelected = (mapId: number): boolean => selectedMaps.value.has(mapId)
+const handleSelect = (map: MapListItemType) => {
+  if (selectedMaps.value.has(map.id)) {
+    selectedMaps.value.delete(map.id)
+  } else {
+    if (selectedMaps.value.size >= 2) {
+      ElMessage.warning('最多只能选择两张地图进行对比')
+      return
+    }
+    selectedMaps.value.add(map.id)
+    if (selectedMaps.value.size === 2) {
+      const selectedIds = Array.from(selectedMaps.value)
+      router.push({
+        name: 'compare',
+        query: { map1: selectedIds[0].toString(), map2: selectedIds[1].toString() }
+      })
+      selectedMaps.value.clear()
     }
   }
 }
-
-// 滚动事件处理器
-const handleScroll = () => {
-  if (!scrollTarget.value) return
-
-  const rect = scrollTarget.value.getBoundingClientRect()
-  const isVisible = rect.top < window.innerHeight && rect.bottom >= 0
-
-  if (isVisible) {
-    checkAndLoadMore()
-  }
-}
-
-// 设置滚动目标
-const setTarget = (element: Element | null) => {
-  // 移除旧的监听器
-  if (isScrollListenerActive.value) {
-    window.removeEventListener('scroll', handleScroll)
-    isScrollListenerActive.value = false
-  }
-
-  scrollTarget.value = element
-
-  // 添加新的监听器
-  if (element) {
-    window.addEventListener('scroll', handleScroll, { passive: true })
-    isScrollListenerActive.value = true
-    // 立即检查一次
-    handleScroll()
-  }
-}
-
-// 简化的计算属性，避免循环依赖
-const getPageTitle = computed(() => {
-  return '全部地图'
-})
-
-const getEmptyMessage = computed(() => {
-  return '暂无地图，请上传地图或调整筛选条件'
-})
-
-const isCollecting = ref(false)
-const isLoadingMore = computed(() => mapStore.loading || scrollLoading.value)
 
 // 上传相关
 const uploadDialogVisible = ref(false)
@@ -345,11 +440,8 @@ const uploadForm = ref({
   map_type: undefined as number | undefined
 })
 
-// 上传表单验证规则
 const uploadRules: FormRules = {
-  map_file: [
-    { required: true, message: '请上传地图文件', trigger: 'change' }
-  ],
+  map_file: [{ required: true, message: '请上传地图文件', trigger: 'change' }],
   title: [
     { required: true, message: '请输入标题', trigger: 'blur' },
     { min: 2, max: 100, message: '长度在2到100个字符之间', trigger: 'blur' }
@@ -358,124 +450,15 @@ const uploadRules: FormRules = {
     { required: true, message: '请输入描述', trigger: 'blur' },
     { min: 10, max: 500, message: '长度在10到500个字符之间', trigger: 'blur' }
   ],
-  keywords: [
-    { required: true, message: '请输入关键词', trigger: 'blur' }
-  ],
-  historical_period: [
-    { required: true, message: '请选择历史时期', trigger: 'change' }
-  ],
-  map_type: [
-    { required: true, message: '请选择地图类型', trigger: 'change' }
-  ]
+  keywords: [{ required: true, message: '请输入关键词', trigger: 'blur' }],
+  historical_period: [{ required: true, message: '请选择历史时期', trigger: 'change' }],
+  map_type: [{ required: true, message: '请选择地图类型', trigger: 'change' }]
 }
 
-// 获取分类数据
-const fetchCategories = async () => {
-  if (!categories.value) {
-    const response = await mapStore.fetchCategories()
-    if (response) {
-      categories.value = response
-    }
-  }
-}
-
-// 获取统计数据
-const fetchMapStats = async () => {
-  if (!mapStats.value) {
-    const response = await mapStore.fetchMapStats()
-    if (response) {
-      mapStats.value = response
-    }
-  }
-}
-
-// 筛选处理函数
-const handleSearch = (query: string) => {
-  searchQuery.value = query
-  mapStore.searchMaps(query)
-}
-
-
-const handleTypeChange = (typeId: number | undefined) => {
-  selectedType.value = typeId
-  mapStore.filterByType(typeId)
-}
-
-
-const handleOrderingChange = (ordering: string) => {
-  mapStore.setOrdering(ordering)
-}
-
-const handleResetFilters = () => {
-  selectedType.value = null
-  searchQuery.value = ''
-  mapStore.resetFilters()
-  mapStore.fetchMaps(true)
-}
-
-
-// 检查是否已收藏
-const isCollected = (mapId: number): boolean => {
-  return collectedMaps.value.has(mapId)
-}
-
-// 检查是否已选择
-const isSelected = (mapId: number): boolean => {
-  return selectedMaps.value.has(mapId)
-}
-
-// 处理收藏
-const handleCollect = (map: MapListItemType) => {
-  if (collectedMaps.value.has(map.id)) {
-    collectedMaps.value.delete(map.id)
-  } else {
-    collectedMaps.value.add(map.id)
-  }
-}
-
-// 处理选择
-const handleSelect = (map: MapListItemType) => {
-  if (selectedMaps.value.has(map.id)) {
-    selectedMaps.value.delete(map.id)
-  } else {
-    if (selectedMaps.value.size >= 2) {
-      ElMessage.warning('最多只能选择两张地图进行对比')
-      return
-    }
-    selectedMaps.value.add(map.id)
-
-    // 如果已选择两张地图，跳转到对比页面
-    if (selectedMaps.value.size === 2) {
-      const selectedIds = Array.from(selectedMaps.value)
-      router.push({
-        name: 'compare',
-        query: {
-          map1: selectedIds[0].toString(),
-          map2: selectedIds[1].toString()
-        }
-      })
-      // 清空选择状态
-      selectedMaps.value.clear()
-    }
-  }
-}
-
-// 加载更多
-const loadMore = () => {
-  mapStore.loadMore()
-}
-
-// 处理上传按钮点击
-const handleUpload = () => {
-  uploadDialogVisible.value = true
-}
-
-// 处理文件选择
 const handleFileChange = (file: any) => {
   uploadForm.value.map_file = file.raw
 }
 
-// 处理关闭上传对话框
 const handleCloseUpload = () => {
   uploadDialogVisible.value = false
   uploadForm.value = {
@@ -487,15 +470,12 @@ const handleCloseUpload = () => {
     historical_period: undefined,
     map_type: undefined
   }
-  if (uploadFormRef.value) {
-    uploadFormRef.value.resetFields()
-  }
+  if (uploadFormRef.value) uploadFormRef.value.resetFields()
 }
 
-// 提交上传
 const submitUpload = async () => {
   if (!uploadFormRef.value) return
-  
+
   await uploadFormRef.value.validate(async (valid) => {
     if (valid) {
       uploading.value = true
@@ -519,7 +499,7 @@ const submitUpload = async () => {
         if (response) {
           ElMessage.success('上传成功')
           handleCloseUpload()
-          mapStore.fetchMaps(true)
+          mapStore.fetchMaps()
         }
       } catch (error) {
         console.error('Failed to upload map:', error)
@@ -531,37 +511,31 @@ const submitUpload = async () => {
   })
 }
 
-// 组件卸载时清理事件监听器
-onUnmounted(() => {
-  if (isScrollListenerActive.value) {
-    window.removeEventListener('scroll', handleScroll)
-    isScrollListenerActive.value = false
-  }
-})
-
-// 初始化数据
+// 初始化
 onMounted(async () => {
-  console.log('HomeView mounted')
   try {
-    // 获取分类数据
-    await fetchCategories()
-    await fetchMapStats()
+    const response = await mapStore.fetchCategories()
+    if (response) {
+      categories.value = response
+    }
 
-    // 获取地图数据
     if (mapStore.maps.length === 0) {
       await mapStore.fetchMaps()
     }
 
-    // 等待DOM更新后设置无限滚动
-    await nextTick()
+    // 数据加载完后再挂 observer
+    setupObserver()
   } catch (error) {
     console.error('Failed to initialize data:', error)
   }
 })
+
+onUnmounted(() => {
+  if (observer) observer.disconnect()
+})
 </script>
 
 <style scoped>
-/* 主容器样式 */
 .home {
   min-height: 100vh;
   background: var(--color-bg-secondary);
@@ -575,7 +549,6 @@ onMounted(async () => {
   flex-direction: column;
 }
 
-/* 主要内容区 */
 .home-main {
   flex: 1;
   padding: var(--spacing-6) var(--spacing-6) var(--spacing-8);
@@ -584,62 +557,57 @@ onMounted(async () => {
   gap: var(--spacing-5);
 }
 
-/* 筛选区域 */
-.filters-section {
-  animation: fadeInUp var(--transition-base) ease-out;
+/* 顶部一排：标题 + 搜索 + 筛选 + 视图切换 */
+.top-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-2);
+  background: var(--color-bg-primary);
+  border-radius: var(--radius-lg);
+  padding: var(--spacing-3) var(--spacing-4);
+  box-shadow: var(--shadow-sm);
+  overflow-x: auto;
 }
 
-
-.advanced-filters-section {
-  animation: fadeInUp var(--transition-base) ease-out 0.2s both;
+.maps-title {
+  font-size: var(--font-size-base);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-text-primary);
+  margin: 0;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
-/* 地图内容区域 */
+.search-input {
+  width: 140px;
+  flex-shrink: 0;
+}
+
+.filter-select {
+  width: 110px;
+  flex-shrink: 0;
+}
+
+.period-select :deep(.el-select-dropdown) {
+  min-width: 220px;
+}
+
+.view-toggle {
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+/* 活动筛选标签行 */
+.active-filters {
+  display: flex;
+  gap: var(--spacing-2);
+  flex-wrap: wrap;
+}
+
 .maps-section {
   animation: fadeInUp var(--transition-base) ease-out 0.3s both;
 }
 
-.maps-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  margin-bottom: var(--spacing-6);
-  gap: var(--spacing-4);
-}
-
-.maps-info {
-  flex: 1;
-}
-
-.maps-title {
-  font-size: var(--font-size-2xl);
-  font-weight: var(--font-weight-semibold);
-  color: var(--color-text-primary);
-  margin: 0 0 var(--spacing-2) 0;
-  line-height: var(--line-height-tight);
-}
-
-.maps-count {
-  font-size: var(--font-size-sm);
-  color: var(--color-text-secondary);
-  margin: 0;
-  display: flex;
-  align-items: center;
-  gap: var(--spacing-2);
-}
-
-.filter-indicator {
-  color: var(--color-primary-600);
-  font-weight: var(--font-weight-medium);
-}
-
-.maps-actions {
-  display: flex;
-  gap: var(--spacing-3);
-  align-items: center;
-}
-
-/* 地图网格 */
 .maps-container {
   min-height: 400px;
 }
@@ -656,7 +624,6 @@ onMounted(async () => {
   animation: fadeInUp var(--transition-base) ease-out;
 }
 
-/* 空状态 */
 .empty-description {
   font-size: var(--font-size-base);
   color: var(--color-text-secondary);
@@ -668,49 +635,40 @@ onMounted(async () => {
   font-weight: var(--font-weight-medium);
 }
 
-/* 列表视图 */
 .maps-list {
   display: flex;
   flex-direction: column;
   gap: var(--spacing-4);
 }
 
-/* 加载更多 */
-.load-more-section {
-  display: flex;
-  justify-content: center;
-  margin-top: var(--spacing-8);
-  padding-top: var(--spacing-6);
-  border-top: 1px solid var(--color-border-light);
+/* 无限滚动 */
+.scroll-sentinel {
+  height: 1px;
+  width: 100%;
 }
 
-.load-more-btn {
-  min-width: 120px;
-  font-weight: var(--font-weight-medium);
-}
-
-/* 无限滚动样式 */
-.loading-indicator {
+.loading-more {
   display: flex;
   align-items: center;
   justify-content: center;
   gap: var(--spacing-2);
-  padding: var(--spacing-4);
+  padding: var(--spacing-6) 0;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm);
+}
+
+.loading-more .is-loading {
+  animation: spin 1s linear infinite;
+}
+
+.no-more {
+  text-align: center;
+  padding: var(--spacing-6) 0;
   color: var(--color-text-tertiary);
   font-size: var(--font-size-sm);
 }
 
-.loading-indicator .is-loading {
-  animation: spin 1s linear infinite;
-}
-
-.scroll-trigger {
-  height: 1px;
-  width: 100%;
-  visibility: hidden;
-}
-
-/* 上传对话框样式 */
+/* 上传对话框 */
 .map-upload {
   width: 100%;
 }
@@ -725,26 +683,21 @@ onMounted(async () => {
 
 /* 动画 */
 @keyframes fadeIn {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 
 @keyframes fadeInUp {
-  from {
-    opacity: 0;
-    transform: translateY(20px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
+  from { opacity: 0; transform: translateY(20px); }
+  to { opacity: 1; transform: translateY(0); }
 }
 
-/* 响应式设计 */
+@keyframes spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+/* 响应式 */
 @media (max-width: 1024px) {
   .maps-grid {
     grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
@@ -762,16 +715,6 @@ onMounted(async () => {
     gap: var(--spacing-4);
   }
 
-  .maps-header {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: var(--spacing-3);
-  }
-
-  .maps-title {
-    font-size: var(--font-size-xl);
-  }
-
   .maps-grid {
     grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
     gap: var(--spacing-4);
@@ -785,7 +728,7 @@ onMounted(async () => {
   }
 
   .maps-title {
-    font-size: var(--font-size-lg);
+    font-size: var(--font-size-base);
   }
 
   .maps-grid {
@@ -793,22 +736,16 @@ onMounted(async () => {
     gap: var(--spacing-3);
   }
 
-  .maps-header {
-    margin-bottom: var(--spacing-3);
-  }
-
-  .load-more-section {
-    margin-top: var(--spacing-5);
-    padding-top: var(--spacing-3);
+  .search-input {
+    width: 100%;
   }
 }
 
-/* 打印样式 */
 @media print {
-  .filters-section,
-  .map-types-section,
-  .maps-actions,
-  .load-more-section {
+  .top-bar,
+  .scroll-sentinel,
+  .loading-more,
+  .no-more {
     display: none;
   }
 

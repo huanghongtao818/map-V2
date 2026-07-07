@@ -196,6 +196,7 @@ export interface MapQueryParams {
   page_size?: number
   search?: string
   historical_period?: number
+  historical_period_search?: string
   geographic_region?: number
   map_type?: number
   theme?: number
