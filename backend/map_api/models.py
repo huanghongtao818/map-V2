@@ -221,6 +221,14 @@ class HistoricalMap(models.Model):
         help_text='最后一次AI模型重新识别校验的时间')
     ai_model_version = models.CharField('AI模型版本', max_length=50, default='MiniMax-M3',
         help_text='最后一次识别使用的AI模型版本')
+    ai_recognition_depth = models.CharField('AI识别深度', max_length=20, blank=True, default='',
+        choices=[
+            ('', '未识别'),
+            ('cover_only', '仅封面'),
+            ('sampled', '抽样识别'),
+            ('full', '逐页识别'),
+        ],
+        help_text='最后一次AI识别的深度级别')
 
     # 切片拼合相关（M2 新增）
     source_type = models.CharField('来源类型', max_length=20, default='single',
@@ -247,9 +255,14 @@ class HistoricalMap(models.Model):
         verbose_name = '历史地图'
         verbose_name_plural = '历史地图'
         ordering = ['-created_at']
-    
+
     def __str__(self):
         return self.title
+
+    @property
+    def is_multi_image(self):
+        """是否为多图记录"""
+        return self.images.count() > 1
 
     def save(self, *args, **kwargs):
         """重写保存方法，自动处理图片信息和生成缩略图"""
@@ -331,6 +344,91 @@ class HistoricalMap(models.Model):
 
         # 第二次保存应为普通更新，防止重复 force_insert 触发主键冲突
         super().save(force_insert=False, force_update=False, *args, **kwargs)
+
+
+def map_image_path(instance, filename):
+    """生成地图多图片文件的存储路径"""
+    ext = filename.split('.')[-1] if '.' in filename else 'jpg'
+    return os.path.join('map_images', str(instance.map_id), f'page_{instance.page_number}.{ext}')
+
+
+def map_image_thumbnail_path(instance, filename):
+    """生成地图多图片缩略图的存储路径"""
+    ext = filename.split('.')[-1] if '.' in filename else 'jpg'
+    return os.path.join('map_images', str(instance.map_id), f'page_{instance.page_number}_thumb.{ext}')
+
+
+class MapImage(models.Model):
+    """地图多图记录 — 每一页/每一张独立图片"""
+
+    map = models.ForeignKey(
+        HistoricalMap,
+        on_delete=models.CASCADE,
+        related_name='images',
+        verbose_name='所属地图'
+    )
+    image = models.ImageField(
+        '图片文件',
+        upload_to=map_image_path,
+        width_field='image_width',
+        height_field='image_height',
+    )
+    thumbnail = models.ImageField(
+        '缩略图',
+        upload_to=map_image_thumbnail_path,
+        blank=True,
+    )
+    page_number = models.PositiveIntegerField(
+        '页码',
+        help_text='1-based页序'
+    )
+    original_path = models.CharField(
+        '原始路径', max_length=500, blank=True, default='',
+        help_text='原始文件系统路径，用于寻本溯源'
+    )
+    file_hash = models.CharField(
+        '文件MD5', max_length=32, blank=True, default='',
+        db_index=True, help_text='用于去重'
+    )
+    image_width = models.PositiveIntegerField('宽度', null=True, blank=True)
+    image_height = models.PositiveIntegerField('高度', null=True, blank=True)
+    file_size = models.CharField('文件大小', max_length=20, blank=True, default='')
+    # AI 识别逐页结果
+    page_description = models.TextField('页面描述', blank=True, default='',
+        help_text='AI识别的该页内容描述')
+    page_keywords = models.CharField('页面关键词', max_length=200, blank=True, default='',
+        help_text='该页的关键词，逗号分隔')
+    page_type = models.CharField('页面类型', max_length=20, blank=True, default='',
+        choices=[
+            ('cover', '封面'),
+            ('contents', '目录'),
+            ('atlas_page', '舆图页'),
+            ('text_page', '文字页'),
+            ('back_cover', '封底'),
+        ],
+        help_text='AI识别的页面类型分类')
+    rotation = models.IntegerField('旋转角度', default=0,
+        help_text='图片旋转角度：0/90/180/270，正值为顺时针')
+    created_at = models.DateTimeField('创建时间', auto_now_add=True)
+
+    class Meta:
+        verbose_name = '地图图片'
+        verbose_name_plural = '地图图片'
+        ordering = ['page_number']
+        unique_together = [('map', 'page_number')]
+        indexes = [
+            models.Index(fields=['map', 'page_number']),
+        ]
+
+    def __str__(self):
+        return f'{self.map.title} - 第{self.page_number}页'
+
+    @property
+    def resolution(self):
+        if self.image_width and self.image_height:
+            return f'{self.image_width}x{self.image_height}'
+        return ''
+
 
 class MapComment(models.Model):
     """地图评论模型"""
@@ -466,6 +564,33 @@ class AIRecognitionHistory(models.Model):
         self.reviewed_at = timezone.now()
         self.review_notes = notes
         self.save(update_fields=['status', 'reviewed_by', 'reviewed_at', 'review_notes'])
+
+
+class PuzzleSession(models.Model):
+    """拼图会话模型 — 保存用户手动拼图的进度"""
+    map = models.ForeignKey(HistoricalMap, on_delete=models.CASCADE,
+                            related_name='puzzle_sessions', verbose_name='关联地图')
+    user = models.ForeignKey(User, on_delete=models.CASCADE,
+                            related_name='puzzle_sessions', verbose_name='用户')
+    name = models.CharField('会话名称', max_length=200, blank=True, default='')
+    state = models.JSONField('拼图状态', default=dict,
+                             help_text='每张碎片的位置/旋转/层级状态')
+    canvas_width = models.IntegerField('画布宽度', default=5000)
+    canvas_height = models.IntegerField('画布高度', default=5000)
+    is_completed = models.BooleanField('已完成', default=False)
+    created_at = models.DateTimeField('创建时间', auto_now_add=True)
+    updated_at = models.DateTimeField('更新时间', auto_now=True)
+
+    class Meta:
+        verbose_name = '拼图会话'
+        verbose_name_plural = '拼图会话'
+        ordering = ['-updated_at']
+        indexes = [
+            models.Index(fields=['map', 'user']),
+        ]
+
+    def __str__(self):
+        return f'{self.map.title} - {self.user.username} - {self.name or self.created_at.strftime("%Y-%m-%d")}'
 
 
 # 导入扫描任务模型

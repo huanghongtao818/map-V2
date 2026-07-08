@@ -7,6 +7,7 @@ from . import scan_views
 from . import ai_chat_views
 from . import ai_views
 from . import ai_revalidate_views
+from . import puzzle_views
 from django.views.decorators.csrf import csrf_exempt
 from captcha import urls as captcha_urls
 
@@ -71,9 +72,19 @@ urlpatterns = [
 
     # AI重新识别相关URL
     path('maps/<int:map_id>/ai-revalidate/', ai_revalidate_views.ai_revalidate_map, name='ai-revalidate'),
+    path('maps/<int:map_id>/ai-revalidate-page/<int:page_number>/', ai_revalidate_views.ai_revalidate_page, name='ai-revalidate-page'),
     path('maps/<int:map_id>/ai-apply/', ai_revalidate_views.ai_apply_revalidation, name='ai-apply'),
     path('maps/<int:map_id>/ai-history/', ai_revalidate_views.ai_revalidate_history, name='ai-history'),
+    path('maps/<int:map_id>/ai-pending-check/', ai_revalidate_views.ai_pending_check, name='ai-pending-check'),
     path('maps/<int:map_id>/ai-silent-check/', ai_revalidate_views.ai_silent_check, name='ai-silent-check'),
+
+    # 图片旋转相关URL
+    path('maps/<int:map_id>/images/<int:page_number>/rotate/', views.map_image_rotate, name='map-image-rotate'),
+
+    # 拼图会话相关URL
+    path('maps/<int:map_id>/puzzle/', puzzle_views.puzzle_session_list_create, name='puzzle-session-list-create'),
+    path('puzzle/<int:session_id>/', puzzle_views.puzzle_session_detail, name='puzzle-session-detail'),
+    path('puzzle/<int:session_id>/export/', puzzle_views.puzzle_session_export, name='puzzle-session-export'),
 
     # AI识别相关URL
     path('ai/upload/', ai_views.ai_upload_images, name='ai-upload'),

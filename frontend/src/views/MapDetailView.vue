@@ -4,6 +4,11 @@
       <div class="map-header">
         <h1>{{ mapStore.currentMap.title }}</h1>
         <p v-if="mapStore.currentMap.subtitle" class="subtitle">{{ mapStore.currentMap.subtitle }}</p>
+        <!-- 多图标记 -->
+        <el-tag v-if="isMultiImage" type="info" size="small" class="multi-tag">
+          <el-icon><Picture /></el-icon>
+          共 {{ mapStore.currentMap.image_count }} 张图片
+        </el-tag>
         <div v-if="isAdmin" class="admin-actions">
           <el-button
             type="warning"
@@ -24,62 +29,91 @@
             删除地图
           </el-button>
         </div>
+        <div v-if="isMultiImage && isLoggedIn" class="puzzle-action">
+          <el-button
+            type="success"
+            size="small"
+            @click="$router.push(`/map/${mapId}/puzzle`)"
+          >
+            <el-icon><Grid /></el-icon>
+            手动拼图
+          </el-button>
+        </div>
       </div>
 
       <div class="map-content">
         <div class="map-main">
-          <!-- 地图图片 -->
-          <div class="map-image" @click="previewImage">
-            <img
-              :src="mapImageUrl"
-              :alt="mapStore.currentMap.title"
-              style="width: 100%; height: 100%; object-fit: contain; cursor: zoom-in;"
-            />
-          </div>
-
-          <!-- 全屏图片预览 -->
-          <transition name="fade">
-            <div v-if="showPreview" class="fullscreen-preview" @wheel.prevent="onWheel">
-              <!-- 顶部工具栏 -->
-              <div class="preview-toolbar">
-                <el-button-group>
-                  <el-button :icon="ZoomIn" @click="zoomIn" :disabled="zoomLevel >= 10" type="primary" plain>放大</el-button>
-                  <el-button @click="resetZoom" type="primary" plain>{{ Math.round(zoomLevel * 100) }}%</el-button>
-                  <el-button :icon="ZoomOut" @click="zoomOut" :disabled="zoomLevel <= 0.2" type="primary" plain>缩小</el-button>
-                </el-button-group>
-                <el-button :icon="RefreshRight" @click="resetZoom" type="primary" plain>重置</el-button>
-                <el-button-group style="margin-left: 10px;">
-                  <el-button @click="rotateLeft" type="primary" plain>左旋90°</el-button>
-                  <el-button @click="rotateRight" type="primary" plain>右旋90°</el-button>
-                </el-button-group>
-                <el-button @click="showPreview = false" type="danger" plain style="margin-left: auto;">关闭</el-button>
-              </div>
-              <!-- 图片画布 -->
-              <div
-                class="preview-canvas"
-                ref="previewCanvasRef"
-                @mousedown.prevent="onMouseDown"
-                @mousemove="onMouseMove"
-                @mouseup="onMouseUp"
-                @mouseleave="onMouseUp"
-              >
-                <img
-                  ref="previewImgRef"
-                  :src="mapImageUrl"
-                  @load="onImageLoad"
-                  :style="{
-                    width: imgFitWidth + 'px',
-                    height: imgFitHeight + 'px',
-                    left: '50%',
-                    top: '50%',
-                    transform: `translate(calc(-50% + ${panX}px), calc(-50% + ${panY}px)) scale(${zoomLevel}) rotate(${rotation}deg)`,
-                  }"
-                  class="preview-img"
-                  draggable="false"
-                />
-              </div>
+          <!-- ====== 单图模式（原有逻辑） ====== -->
+          <template v-if="!isMultiImage">
+            <!-- 地图图片 -->
+            <div class="map-image" @click="previewImage">
+              <img
+                :src="mapImageUrl"
+                :alt="mapStore.currentMap.title"
+                style="width: 100%; height: 100%; object-fit: contain; cursor: zoom-in;"
+              />
             </div>
-          </transition>
+
+            <!-- 全屏图片预览（单图） -->
+            <transition name="fade">
+              <div v-if="showPreview" class="fullscreen-preview" @wheel.prevent="onWheel">
+                <div class="preview-toolbar">
+                  <el-button-group>
+                    <el-button :icon="ZoomIn" @click="zoomIn" :disabled="zoomLevel >= 10" type="primary" plain>放大</el-button>
+                    <el-button @click="resetZoom" type="primary" plain>{{ Math.round(zoomLevel * 100) }}%</el-button>
+                    <el-button :icon="ZoomOut" @click="zoomOut" :disabled="zoomLevel <= 0.2" type="primary" plain>缩小</el-button>
+                  </el-button-group>
+                  <el-button :icon="RefreshRight" @click="resetZoom" type="primary" plain>重置</el-button>
+                  <el-button-group style="margin-left: 10px;">
+                    <el-button @click="rotateLeft" type="primary" plain>左旋90°</el-button>
+                    <el-button @click="rotateRight" type="primary" plain>右旋90°</el-button>
+                  </el-button-group>
+                  <el-button @click="showPreview = false" type="danger" plain style="margin-left: auto;">关闭</el-button>
+                </div>
+                <div
+                  class="preview-canvas"
+                  ref="previewCanvasRef"
+                  @mousedown.prevent="onMouseDown"
+                  @mousemove="onMouseMove"
+                  @mouseup="onMouseUp"
+                  @mouseleave="onMouseUp"
+                >
+                  <img
+                    ref="previewImgRef"
+                    :src="mapImageUrl"
+                    @load="onImageLoad"
+                    :style="{
+                      width: imgFitWidth + 'px',
+                      height: imgFitHeight + 'px',
+                      left: '50%',
+                      top: '50%',
+                      transform: `translate(calc(-50% + ${panX}px), calc(-50% + ${panY}px)) scale(${zoomLevel}) rotate(${rotation}deg)`,
+                    }"
+                    class="preview-img"
+                    draggable="false"
+                  />
+                </div>
+              </div>
+            </transition>
+          </template>
+
+          <!-- ====== 多图模式（画廊 + 全屏翻页） ====== -->
+          <template v-else>
+            <MultiImageGallery
+              :map-id="mapId"
+              :images="mapStore.currentMap.images"
+              :map-title="mapStore.currentMap.title"
+              @open-fullscreen="openFullscreenPage"
+              @page-change="onViewingPageChange"
+            />
+            <FullscreenMultiImageViewer
+              v-model:visible="showMultiPreview"
+              :map-id="mapId"
+              :images="mapStore.currentMap.images"
+              :initial-page="fullscreenInitialPage"
+              @page-change="onViewingPageChange"
+            />
+          </template>
 
           <!-- 地图描述 -->
           <div class="map-description">
@@ -235,13 +269,16 @@
     <el-empty v-else description="未找到地图信息" />
 
     <!-- AI讲解员 -->
-    <AiChatPanel :map-id="mapId" />
+    <AiChatPanel :map-id="mapId" :viewing-page="currentViewingPage" />
 
     <!-- AI重新识别对话框（管理员） -->
     <AiRevalidationDialog
       v-if="isAdmin"
       v-model:visible="showAiDialog"
       :map-id="mapId"
+      :is-multi-image="isMultiImage"
+      :image-count="mapStore.currentMap?.image_count || 0"
+      :viewing-page="currentViewingPage"
       @applied="onAiApplied"
     />
   </div>
@@ -250,14 +287,16 @@
 <script setup lang="ts">
 import { onMounted, computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Picture, ZoomIn, ZoomOut, RefreshRight, MagicStick, Delete } from '@element-plus/icons-vue'
+import { Picture, ZoomIn, ZoomOut, RefreshRight, MagicStick, Delete, Grid } from '@element-plus/icons-vue'
 import { useMapStore } from '@/stores/map'
 import { useUserStore } from '@/stores/user'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { getMapOriginalUrl } from '@/utils/imageUtils'
+import { getMapOriginalUrl, isMultiImageMap } from '@/utils/imageUtils'
 import MapComments from '@/components/MapComments.vue'
 import AiChatPanel from '@/components/AiChatPanel.vue'
 import AiRevalidationDialog from '@/components/AiRevalidationDialog.vue'
+import MultiImageGallery from '@/components/MultiImageGallery.vue'
+import FullscreenMultiImageViewer from '@/components/FullscreenMultiImageViewer.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -265,9 +304,30 @@ const mapStore = useMapStore()
 const userStore = useUserStore()
 
 const isAdmin = computed(() => userStore.isStaff)
+const isLoggedIn = computed(() => userStore.isLoggedIn)
 const showAiDialog = ref(false)
 
 const mapId = Number(route.params.id)
+
+// ====== 多图模式状态 ======
+const isMultiImage = computed(() =>
+  mapStore.currentMap ? isMultiImageMap(mapStore.currentMap) : false
+)
+const showMultiPreview = ref(false)
+const fullscreenInitialPage = ref(1)
+const currentViewingPage = ref(1)  // 共享：当前正在查看的页码
+
+const openFullscreenPage = (pageNumber: number) => {
+  fullscreenInitialPage.value = pageNumber
+  showMultiPreview.value = true
+}
+
+// 画廊/全屏翻页时同步当前查看页码
+const onViewingPageChange = (pageNumber: number) => {
+  currentViewingPage.value = pageNumber
+}
+
+// ====== 单图模式状态（保留原有逻辑） ======
 const showPreview = ref(false)
 const zoomLevel = ref(1)
 const panX = ref(0)
@@ -337,7 +397,6 @@ const zoomOut = () => {
 const onWheel = (e: WheelEvent) => {
   const delta = e.deltaY > 0 ? -0.15 : 0.15
   const newZoom = Math.min(10, Math.max(0.2, zoomLevel.value + delta))
-  // Zoom toward mouse position
   const rect = (e.currentTarget as HTMLElement).getBoundingClientRect()
   const mouseX = e.clientX - rect.left
   const mouseY = e.clientY - rect.top
@@ -365,7 +424,7 @@ const onMouseUp = () => {
   isDragging.value = false
 }
 
-// 获取原图URL，使用智能fallback逻辑
+// 获取原图URL
 const mapImageUrl = computed(() => {
   if (mapStore.currentMap) {
     return getMapOriginalUrl(mapStore.currentMap)
@@ -429,11 +488,21 @@ async function handleDelete() {
   color: #909399;
 }
 
+.multi-tag {
+  margin-top: 8px;
+}
+
 .admin-actions {
   margin-top: 10px;
   display: flex;
   justify-content: center;
   gap: 10px;
+}
+
+.puzzle-action {
+  margin-top: 6px;
+  display: flex;
+  justify-content: center;
 }
 
 .map-content {
@@ -515,6 +584,7 @@ async function handleDelete() {
 .fade-leave-active {
   transition: opacity 0.2s ease;
 }
+
 .fade-enter-from,
 .fade-leave-to {
   opacity: 0;

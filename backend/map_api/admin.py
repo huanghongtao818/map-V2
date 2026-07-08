@@ -1,8 +1,8 @@
 from django.contrib import admin
 from .models import (
-    HistoricalMap, MapComment, MapCollection, MapViewHistory,
+    HistoricalMap, MapImage, MapComment, MapCollection, MapViewHistory,
     HistoricalPeriod, GeographicRegion, MapType, MapTheme,
-    Cartographer, MapLanguage, ProjectionType, ScaleLevel
+    Cartographer, MapLanguage, ProjectionType, ScaleLevel, PuzzleSession
 )
 
 @admin.register(HistoricalPeriod)
@@ -55,17 +55,27 @@ class ScaleLevelAdmin(admin.ModelAdmin):
     search_fields = ('name', 'description')
     ordering = ('range_start',)
 
+class MapImageInline(admin.TabularInline):
+    model = MapImage
+    extra = 0
+    readonly_fields = ('image_width', 'image_height', 'file_size', 'file_hash',
+                       'original_path', 'created_at')
+    fields = ('page_number', 'image', 'thumbnail', 'image_width', 'image_height',
+              'file_size', 'original_path', 'created_at')
+
+
 @admin.register(HistoricalMap)
 class HistoricalMapAdmin(admin.ModelAdmin):
-    list_display = ('title', 'historical_period', 'map_type', 'cartographer', 
+    list_display = ('title', 'historical_period', 'map_type', 'cartographer',
                    'publication_date', 'view_count', 'average_rating')
     list_filter = ('historical_period', 'map_type', 'language', 'color_mode',
                   'themes', 'geographic_regions', 'scale_level')
     search_fields = ('title', 'description', 'keywords', 'cartographer__name', 'publisher')
     filter_horizontal = ('geographic_regions', 'themes')
-    readonly_fields = ('view_count', 'download_count', 'average_rating', 
-                      'created_at', 'updated_at', 'file_format', 'resolution', 
-                      'file_size')  # 添加自动生成字段到readonly_fields
+    readonly_fields = ('view_count', 'download_count', 'average_rating',
+                      'created_at', 'updated_at', 'file_format', 'resolution',
+                      'file_size')
+    inlines = [MapImageInline]
     fieldsets = (
         ('基本信息', {
             'fields': ('title', 'subtitle', 'description', 'keywords')
@@ -122,6 +132,14 @@ class MapViewHistoryAdmin(admin.ModelAdmin):
     list_filter = ('viewed_at',)
     search_fields = ('user__username', 'map__title')
     readonly_fields = ('viewed_at',)
+
+
+@admin.register(PuzzleSession)
+class PuzzleSessionAdmin(admin.ModelAdmin):
+    list_display = ('name', 'map', 'user', 'is_completed', 'created_at', 'updated_at')
+    list_filter = ('is_completed', 'created_at')
+    search_fields = ('name', 'map__title', 'user__username')
+    readonly_fields = ('created_at', 'updated_at', 'state')
 
 # 自定义管理站点标题和头部
 admin.site.site_header = '历史地图资源库管理系统'

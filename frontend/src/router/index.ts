@@ -1,24 +1,37 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import type { RouteRecordRaw } from 'vue-router'
+import CoverView from '../views/CoverView.vue'
 import HomeView from '../views/HomeView.vue'
 
 const routes: RouteRecordRaw[] = [
   {
     path: '',
-    name: 'home-empty',
-    component: HomeView
+    name: 'cover-empty',
+    component: CoverView
   },
   {
     path: '/',
     name: 'home',
-    component: HomeView,
+    component: CoverView,
     alias: ['/index', '/index.html']
+  },
+  {
+    path: '/browse',
+    name: 'browse',
+    component: HomeView
   },
   // 更具体的路由放在前面
   {
     path: '/map/:id/edit',
     name: 'map-edit',
     component: () => import('../views/MapEditView.vue'),
+    props: true,
+    meta: { requiresAuth: true }
+  },
+  {
+    path: '/map/:id/puzzle',
+    name: 'map-puzzle',
+    component: () => import('../views/PuzzleView.vue'),
     props: true,
     meta: { requiresAuth: true }
   },

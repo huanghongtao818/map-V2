@@ -2,9 +2,9 @@ from rest_framework import serializers
 from django.contrib.auth.models import User
 from django.conf import settings
 from .models import (
-    HistoricalMap, MapComment, MapCollection, MapViewHistory,
+    HistoricalMap, MapImage, MapComment, MapCollection, MapViewHistory,
     HistoricalPeriod, GeographicRegion, MapType, MapTheme,
-    Cartographer, MapLanguage, ProjectionType, ScaleLevel
+    Cartographer, MapLanguage, ProjectionType, ScaleLevel, PuzzleSession
 )
 
 class UserSerializer(serializers.ModelSerializer):
@@ -56,11 +56,34 @@ class ScaleLevelSerializer(serializers.ModelSerializer):
 
 class MapCommentSerializer(serializers.ModelSerializer):
     user = UserSerializer(read_only=True)
-    
+
     class Meta:
         model = MapComment
         fields = '__all__'
         read_only_fields = ('created_at',)
+
+class MapImageSerializer(serializers.ModelSerializer):
+    """地图多图序列化器"""
+    image_url = serializers.SerializerMethodField()
+    thumbnail_url = serializers.SerializerMethodField()
+    resolution = serializers.CharField(read_only=True)
+
+    class Meta:
+        model = MapImage
+        fields = ('id', 'page_number', 'image_url', 'thumbnail_url',
+                  'resolution', 'file_size', 'original_path',
+                  'page_type', 'page_description', 'page_keywords',
+                  'rotation', 'created_at')
+
+    def get_image_url(self, obj):
+        if obj.image:
+            return obj.image.url
+        return None
+
+    def get_thumbnail_url(self, obj):
+        if obj.thumbnail:
+            return obj.thumbnail.url
+        return None
 
 class HistoricalMapListSerializer(serializers.ModelSerializer):
     """用于地图列表的简化序列化器"""
@@ -69,13 +92,15 @@ class HistoricalMapListSerializer(serializers.ModelSerializer):
     cartographer_name = serializers.CharField(source='cartographer.name', read_only=True)
     map_file_url = serializers.SerializerMethodField()
     thumbnail_url = serializers.SerializerMethodField()
+    image_count = serializers.SerializerMethodField()
 
     class Meta:
         model = HistoricalMap
         fields = (
             'id', 'title', 'subtitle', 'thumbnail_url', 'map_file_url',
             'historical_period_name', 'map_type_name', 'cartographer_name',
-            'average_rating', 'view_count', 'created_at', 'publication_date'
+            'average_rating', 'view_count', 'created_at', 'publication_date',
+            'image_count'
         )
 
     def get_map_file_url(self, obj):
@@ -89,6 +114,12 @@ class HistoricalMapListSerializer(serializers.ModelSerializer):
         if obj.thumbnail:
             return obj.thumbnail.url
         return None
+
+    def get_image_count(self, obj):
+        """返回图片数量，优先使用 annotate 的结果避免额外查询"""
+        if hasattr(obj, '_image_count'):
+            return obj._image_count
+        return obj.images.count()
 
 class HistoricalMapDetailSerializer(serializers.ModelSerializer):
     """用于地图详情的完整序列化器"""
@@ -106,6 +137,9 @@ class HistoricalMapDetailSerializer(serializers.ModelSerializer):
     # 覆盖 FileField/ImageField，返回相对 URL（前端 Vite 代理 /media/ 到后端）
     map_file = serializers.SerializerMethodField()
     thumbnail = serializers.SerializerMethodField()
+    # 多图支持
+    images = serializers.SerializerMethodField()
+    image_count = serializers.SerializerMethodField()
 
     class Meta:
         model = HistoricalMap
@@ -134,6 +168,15 @@ class HistoricalMapDetailSerializer(serializers.ModelSerializer):
         if obj.thumbnail:
             return obj.thumbnail.url
         return None
+
+    def get_images(self, obj):
+        """返回地图关联的多图列表"""
+        qs = obj.images.all().order_by('page_number')
+        return MapImageSerializer(qs, many=True, context=self.context).data
+
+    def get_image_count(self, obj):
+        """返回图片数量"""
+        return obj.images.count()
 
 class HistoricalMapCreateUpdateSerializer(serializers.ModelSerializer):
     """用于创建和更新地图的序列化器"""
@@ -222,3 +265,64 @@ class MapScanTaskCreateSerializer(serializers.ModelSerializer):
         if not value:
             raise serializers.ValidationError("目录路径不能为空")
         return value
+
+
+# 拼图会话相关序列化器
+class PuzzleSessionListSerializer(serializers.ModelSerializer):
+    """拼图会话列表（轻量）"""
+    placed_count = serializers.SerializerMethodField()
+    total_count = serializers.SerializerMethodField()
+    map_title = serializers.CharField(source='map.title', read_only=True)
+
+    class Meta:
+        model = PuzzleSession
+        fields = ('id', 'name', 'map', 'map_title', 'is_completed',
+                  'placed_count', 'total_count', 'created_at', 'updated_at')
+
+    def get_placed_count(self, obj):
+        pieces = obj.state.get('pieces', {})
+        return sum(1 for p in pieces.values() if p.get('placed'))
+
+    def get_total_count(self, obj):
+        return len(obj.state.get('pieces', {}))
+
+
+class PuzzleSessionDetailSerializer(serializers.ModelSerializer):
+    """拼图会话详情（含完整状态和图片URL）"""
+    pieces = serializers.SerializerMethodField()
+    images = serializers.SerializerMethodField()
+    map_title = serializers.CharField(source='map.title', read_only=True)
+    viewport = serializers.SerializerMethodField()
+
+    class Meta:
+        model = PuzzleSession
+        fields = ('id', 'name', 'map', 'map_title', 'state',
+                  'canvas_width', 'canvas_height', 'is_completed',
+                  'pieces', 'images', 'viewport',
+                  'created_at', 'updated_at')
+
+    def get_pieces(self, obj):
+        """返回碎片状态列表（带 image_id）"""
+        pieces_data = []
+        for image_id, piece_state in obj.state.get('pieces', {}).items():
+            pieces_data.append({
+                'image_id': int(image_id),
+                **piece_state,
+            })
+        return pieces_data
+
+    def get_images(self, obj):
+        """返回地图关联的图片列表"""
+        qs = obj.map.images.all().order_by('page_number')
+        return MapImageSerializer(qs, many=True, context=self.context).data
+
+    def get_viewport(self, obj):
+        """返回视口状态"""
+        return obj.state.get('viewport', {'zoom': 1.0, 'panX': 0, 'panY': 0})
+
+
+class PuzzleSessionUpdateSerializer(serializers.ModelSerializer):
+    """更新拼图会话状态"""
+    class Meta:
+        model = PuzzleSession
+        fields = ('state', 'name', 'is_completed', 'canvas_width', 'canvas_height')
