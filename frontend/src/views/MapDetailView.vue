@@ -280,6 +280,7 @@
       :image-count="mapStore.currentMap?.image_count || 0"
       :viewing-page="currentViewingPage"
       @applied="onAiApplied"
+      @detached="onAiDetached"
     />
   </div>
 </template>
@@ -444,6 +445,13 @@ onMounted(async () => {
 async function onAiApplied() {
   showAiDialog.value = false
   await mapStore.fetchMapDetail(mapId)
+}
+
+async function onAiDetached(newMapId: number) {
+  showAiDialog.value = false
+  await mapStore.fetchMapDetail(mapId)
+  // 跳转到新记录
+  router.push(`/map/${newMapId}`)
 }
 
 async function handleDelete() {

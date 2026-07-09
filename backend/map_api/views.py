@@ -1,11 +1,12 @@
 from rest_framework import viewsets, permissions, filters, status
-from rest_framework.decorators import action
+from rest_framework.decorators import action, api_view, permission_classes
 from rest_framework.response import Response
 from django.db.models import Avg, Count, Q
 from django.shortcuts import get_object_or_404
+from django.views.decorators.csrf import csrf_exempt
 from django_filters import rest_framework as django_filters
 from .models import (
-    HistoricalMap, MapComment, MapCollection, MapViewHistory,
+    HistoricalMap, MapImage, MapComment, MapCollection, MapViewHistory,
     HistoricalPeriod, GeographicRegion, MapType, MapTheme,
     Cartographer, MapLanguage, ProjectionType, ScaleLevel
 )
@@ -52,12 +53,29 @@ class HistoricalMapFilter(django_filters.FilterSet):
 class HistoricalMapViewSet(viewsets.ModelViewSet):
     """历史地图的视图集"""
     queryset = HistoricalMap.objects.all()
-    filter_backends = [django_filters.DjangoFilterBackend, 
+    filter_backends = [django_filters.DjangoFilterBackend,
                       filters.SearchFilter, filters.OrderingFilter]
     filterset_class = HistoricalMapFilter
-    search_fields = ['title', 'description', 'keywords', 'coverage_area']
+    search_fields = [
+        'title', 'subtitle', 'description', 'keywords',
+        'coverage_area', 'publisher', 'related_events', 'cultural_context',
+        'cartographer__name',
+        'historical_period__name',
+        'map_type__name',
+        'themes__name',
+        'geographic_regions__name',
+        'language__name',
+    ]
     ordering_fields = ['created_at', 'view_count', 'average_rating', 'publication_date']
     ordering = ['-created_at']
+
+    def get_queryset(self):
+        qs = super().get_queryset()
+        if self.action == 'retrieve':
+            qs = qs.prefetch_related('images')
+        elif self.action == 'list':
+            qs = qs.annotate(_image_count=Count('images'))
+        return qs
 
     def get_serializer_context(self):
         """添加request到序列化器上下文"""
@@ -76,9 +94,9 @@ class HistoricalMapViewSet(viewsets.ModelViewSet):
 
     def list(self, request, *args, **kwargs):
         """重写列表方法以返回正确的响应格式"""
-        queryset = self.filter_queryset(self.get_queryset())
+        queryset = self.filter_queryset(self.get_queryset()).distinct()
         page = self.paginate_queryset(queryset)
-        
+
         if page is not None:
             serializer = self.get_serializer(page, many=True)
             response = self.get_paginated_response(serializer.data)
@@ -116,18 +134,49 @@ class HistoricalMapViewSet(viewsets.ModelViewSet):
         """切换收藏状态"""
         if not request.user.is_authenticated:
             return Response({'error': '请先登录'}, status=status.HTTP_401_UNAUTHORIZED)
-        
+
         map_instance = self.get_object()
         collection, created = MapCollection.objects.get_or_create(
             user=request.user,
             map=map_instance
         )
-        
+
         if not created:
             collection.delete()
             return Response({'status': 'uncollected'})
-        
+
         return Response({'status': 'collected'})
+
+    @action(detail=True, methods=['get'], url_path='images/(?P<page_number>\\d+)')
+    def get_image_page(self, request, pk=None, page_number=None):
+        """获取多图地图的指定页图片信息"""
+        from .serializers import MapImageSerializer
+        map_instance = self.get_object()
+        try:
+            image = MapImage.objects.get(map=map_instance, page_number=int(page_number))
+        except MapImage.DoesNotExist:
+            return Response({'error': f'第 {page_number} 页不存在'}, status=status.HTTP_404_NOT_FOUND)
+        serializer = MapImageSerializer(image, context=self.get_serializer_context())
+        return Response({'data': serializer.data})
+
+    @action(detail=True, methods=['get'], url_path='images/(?P<page_number>\\d+)/download')
+    def download_image_page(self, request, pk=None, page_number=None):
+        """下载多图地图的指定页原图"""
+        from django.http import FileResponse
+        map_instance = self.get_object()
+        try:
+            image = MapImage.objects.get(map=map_instance, page_number=int(page_number))
+        except MapImage.DoesNotExist:
+            return Response({'error': f'第 {page_number} 页不存在'}, status=status.HTTP_404_NOT_FOUND)
+
+        map_instance.download_count += 1
+        map_instance.save(update_fields=['download_count'])
+
+        return FileResponse(
+            open(image.image.path, 'rb'),
+            as_attachment=True,
+            filename=f'{map_instance.title}_第{page_number}页.jpg'
+        )
 
     @action(detail=False, methods=['get'])
     def categories(self, request):
@@ -503,3 +552,55 @@ class ScaleLevelViewSet(viewsets.ReadOnlyModelViewSet):
         return Response({
             'data': serializer.data
         })
+
+
+# ============ 图片旋转 API ============
+
+@api_view(['POST'])
+@permission_classes([permissions.IsAuthenticated])
+def map_image_rotate(request, map_id: int, page_number: int):
+    """
+    保存地图图片的旋转角度
+
+    POST /api/maps/{map_id}/images/{page_number}/rotate/
+
+    Body: { "rotation": 90 }  (0/90/180/270)
+
+    注意：需要先执行 migration 0021 才能使用此接口
+    """
+    try:
+        map_obj = HistoricalMap.objects.get(id=map_id)
+    except HistoricalMap.DoesNotExist:
+        return Response({"error": "地图不存在"}, status=status.HTTP_404_NOT_FOUND)
+
+    try:
+        MapImage.objects.get(map=map_obj, page_number=page_number)
+    except MapImage.DoesNotExist:
+        return Response({"error": f"第{page_number}页不存在"}, status=status.HTTP_404_NOT_FOUND)
+
+    rotation = request.data.get('rotation')
+    if rotation is None:
+        return Response({"error": "缺少 rotation 参数"}, status=status.HTTP_400_BAD_REQUEST)
+
+    # 规范化到 0/90/180/270
+    try:
+        rotation = int(rotation) % 360
+        rotation = round(rotation / 90) * 90
+    except (ValueError, TypeError):
+        return Response({"error": "rotation 必须是整数"}, status=status.HTTP_400_BAD_REQUEST)
+
+    # 安全写入：检查 rotation 列是否存在（migration 未执行时降级处理）
+    try:
+        MapImage.objects.filter(map=map_obj, page_number=page_number).update(rotation=rotation)
+    except Exception:
+        # migration 未执行，rotation 列不存在 — 用 raw SQL 兼容
+        return Response({
+            "success": False,
+            "error": "旋转保存功能需要先执行数据库迁移（migration 0021）",
+        }, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+
+    return Response({
+        "success": True,
+        "page_number": page_number,
+        "rotation": rotation,
+    })

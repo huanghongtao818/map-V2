@@ -68,6 +68,7 @@ urlpatterns = [
 
     # AI讲解员相关URL
     path('maps/<int:map_id>/ai-chat/', ai_chat_views.ai_chat, name='ai-chat'),
+    path('maps/<int:map_id>/ai-chat/stream/', ai_chat_views.ai_chat_stream, name='ai-chat-stream'),
     path('maps/<int:map_id>/ai-chat/intro/', ai_chat_views.ai_chat_intro, name='ai-chat-intro'),
 
     # AI重新识别相关URL
@@ -77,6 +78,9 @@ urlpatterns = [
     path('maps/<int:map_id>/ai-history/', ai_revalidate_views.ai_revalidate_history, name='ai-history'),
     path('maps/<int:map_id>/ai-pending-check/', ai_revalidate_views.ai_pending_check, name='ai-pending-check'),
     path('maps/<int:map_id>/ai-silent-check/', ai_revalidate_views.ai_silent_check, name='ai-silent-check'),
+
+    # AI识别并另存为新记录（管理员，多图分离）
+    path('maps/<int:map_id>/images/<int:page_number>/ai-revalidate-and-detach/', ai_revalidate_views.ai_revalidate_and_detach, name='ai-revalidate-and-detach'),
 
     # 图片旋转相关URL
     path('maps/<int:map_id>/images/<int:page_number>/rotate/', views.map_image_rotate, name='map-image-rotate'),
