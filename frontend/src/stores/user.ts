@@ -1,12 +1,15 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import { userApi } from '../api/user'
-import type { UserProfile, LoginRequest } from '../types/user'
+import type { UserProfile, LoginRequest, RegisterRequest } from '../types/user'
 
 interface LoginData extends LoginRequest {
   captcha_key: string
   captcha_value: string
   remember?: boolean
+}
+
+interface RegisterData extends RegisterRequest {
 }
 
 export const useUserStore = defineStore('user', () => {
@@ -52,6 +55,21 @@ export const useUserStore = defineStore('user', () => {
       return true
     } catch (error) {
       console.error('Login failed:', error)
+      throw error
+    } finally {
+      loading.value = false
+    }
+  }
+
+  const register = async (registerData: RegisterData) => {
+    loading.value = true
+    try {
+      const response = await userApi.register(registerData)
+      setToken(response.data.token)
+      setUser(response.data.user)
+      return true
+    } catch (error) {
+      console.error('Register failed:', error)
       throw error
     } finally {
       loading.value = false
@@ -138,6 +156,7 @@ export const useUserStore = defineStore('user', () => {
     
     // 方法
     login,
+    register,
     logout,
     fetchCurrentUser,
     updateProfile,

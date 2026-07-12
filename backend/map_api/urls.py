@@ -39,6 +39,7 @@ urlpatterns = [
     path('auth/captcha/', csrf_exempt(auth_views.CaptchaView.as_view()), name='captcha'),
     path('auth/verify-captcha/', csrf_exempt(auth_views.VerifyCaptchaView.as_view()), name='verify-captcha'),
     path('auth/login/', csrf_exempt(auth_views.LoginView.as_view()), name='login'),
+    path('auth/register/', csrf_exempt(auth_views.RegisterView.as_view()), name='register'),
     path('auth/logout/', auth_views.LogoutView.as_view(), name='logout'),
     path('auth/user/', auth_views.UserProfileView.as_view(), name='user-profile'),
 

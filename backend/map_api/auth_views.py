@@ -129,6 +129,67 @@ class LoginView(views.APIView):
                 'error': '用户名不存在'
             }, status=status.HTTP_401_UNAUTHORIZED)
 
+class RegisterView(views.APIView):
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        """用户注册"""
+        data = request.data
+        username = data.get('username', '').strip()
+        email = data.get('email', '').strip()
+        password = data.get('password', '')
+        confirm_password = data.get('confirmPassword', '')
+
+        # 基本校验
+        if not username:
+            return Response({'error': '请输入用户名'}, status=status.HTTP_400_BAD_REQUEST)
+        if not email:
+            return Response({'error': '请输入邮箱'}, status=status.HTTP_400_BAD_REQUEST)
+        if not password:
+            return Response({'error': '请输入密码'}, status=status.HTTP_400_BAD_REQUEST)
+
+        # 用户名长度校验
+        if len(username) < 3 or len(username) > 20:
+            return Response({'error': '用户名长度需在3到20个字符之间'}, status=status.HTTP_400_BAD_REQUEST)
+
+        # 密码长度校验
+        if len(password) < 6 or len(password) > 20:
+            return Response({'error': '密码长度需在6到20个字符之间'}, status=status.HTTP_400_BAD_REQUEST)
+
+        # 密码一致性校验
+        if password != confirm_password:
+            return Response({'error': '两次输入的密码不一致'}, status=status.HTTP_400_BAD_REQUEST)
+
+        # 用户名唯一性校验
+        if User.objects.filter(username=username).exists():
+            return Response({'error': '该用户名已被注册'}, status=status.HTTP_400_BAD_REQUEST)
+
+        # 邮箱唯一性校验
+        if User.objects.filter(email=email).exists():
+            return Response({'error': '该邮箱已被注册'}, status=status.HTTP_400_BAD_REQUEST)
+
+        # 创建用户
+        user = User.objects.create_user(username=username, email=email, password=password)
+
+        # 自动登录，返回 Token
+        login(request, user)
+        token, _ = Token.objects.get_or_create(user=user)
+
+        return Response({
+            'data': {
+                'token': token.key,
+                'user': {
+                    'id': user.id,
+                    'username': user.username,
+                    'email': user.email,
+                    'is_staff': user.is_staff,
+                    'created_at': user.date_joined.isoformat(),
+                    'last_login': user.last_login.isoformat() if user.last_login else None
+                }
+            }
+        })
+
+
 class LogoutView(views.APIView):
     def post(self, request):
         """用户退出"""
