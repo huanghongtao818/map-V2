@@ -1,7 +1,9 @@
 from rest_framework import viewsets, permissions, filters, status
+from rest_framework import mixins
 from rest_framework.decorators import action, api_view, permission_classes
 from rest_framework.response import Response
-from django.db.models import Avg, Count, Q
+from django.db.models import Avg, Count, Q, F
+from django.utils import timezone
 from django.shortcuts import get_object_or_404
 from django.views.decorators.csrf import csrf_exempt
 from django_filters import rest_framework as django_filters
@@ -118,12 +120,17 @@ class HistoricalMapViewSet(viewsets.ModelViewSet):
     def retrieve(self, request, *args, **kwargs):
         """获取单个地图详情，并增加浏览次数"""
         instance = self.get_object()
-        instance.view_count += 1
-        instance.save()
-        
+        # 原子更新浏览次数，避免并发竞态
+        HistoricalMap.objects.filter(pk=instance.pk).update(view_count=F('view_count') + 1)
+        instance.refresh_from_db()
+
         if request.user.is_authenticated:
-            MapViewHistory.objects.create(user=request.user, map=instance)
-        
+            # upsert：同一用户同一地图只保留一条记录，更新浏览时间
+            MapViewHistory.objects.update_or_create(
+                user=request.user, map=instance,
+                defaults={'viewed_at': timezone.now()}
+            )
+
         serializer = self.get_serializer(instance)
         return Response({
             'data': serializer.data
@@ -333,8 +340,10 @@ class MapCommentViewSet(viewsets.ModelViewSet):
             'message': '评论删除成功'
         }, status=status.HTTP_200_OK)
 
-class MapCollectionViewSet(viewsets.ReadOnlyModelViewSet):
-    """用户收藏的视图集"""
+class MapCollectionViewSet(mixins.ListModelMixin,
+                          mixins.DestroyModelMixin,
+                          viewsets.GenericViewSet):
+    """用户收藏的视图集 — 支持列表和删除"""
     serializer_class = MapCollectionSerializer
     permission_classes = [permissions.IsAuthenticated]
 
@@ -352,7 +361,7 @@ class MapCollectionViewSet(viewsets.ReadOnlyModelViewSet):
         """重写列表方法以返回正确的响应格式"""
         queryset = self.filter_queryset(self.get_queryset())
         page = self.paginate_queryset(queryset)
-        
+
         if page is not None:
             serializer = self.get_serializer(page, many=True)
             response = self.get_paginated_response(serializer.data)
@@ -371,8 +380,16 @@ class MapCollectionViewSet(viewsets.ReadOnlyModelViewSet):
             'page_size': len(serializer.data)
         })
 
-class MapViewHistoryViewSet(viewsets.ReadOnlyModelViewSet):
-    """浏览历史的视图集"""
+    def destroy(self, request, *args, **kwargs):
+        """删除收藏（取消收藏）"""
+        instance = self.get_object()
+        self.perform_destroy(instance)
+        return Response({'status': 'uncollected'}, status=status.HTTP_200_OK)
+
+class MapViewHistoryViewSet(mixins.ListModelMixin,
+                            mixins.DestroyModelMixin,
+                            viewsets.GenericViewSet):
+    """浏览历史的视图集 — 支持列表、删除单条和清除全部"""
     serializer_class = MapViewHistorySerializer
     permission_classes = [permissions.IsAuthenticated]
 
@@ -390,7 +407,7 @@ class MapViewHistoryViewSet(viewsets.ReadOnlyModelViewSet):
         """重写列表方法以返回正确的响应格式"""
         queryset = self.filter_queryset(self.get_queryset())
         page = self.paginate_queryset(queryset)
-        
+
         if page is not None:
             serializer = self.get_serializer(page, many=True)
             response = self.get_paginated_response(serializer.data)
@@ -408,6 +425,12 @@ class MapViewHistoryViewSet(viewsets.ReadOnlyModelViewSet):
             'page': 1,
             'page_size': len(serializer.data)
         })
+
+    @action(detail=False, methods=['delete'], url_path='clear_all')
+    def clear_all(self, request, pk=None):
+        """清除当前用户的所有浏览历史"""
+        count, _ = MapViewHistory.objects.filter(user=request.user).delete()
+        return Response({'status': 'cleared', 'count': count})
 
 class HistoricalPeriodViewSet(viewsets.ReadOnlyModelViewSet):
     """历史时期视图集"""

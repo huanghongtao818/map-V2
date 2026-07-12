@@ -469,6 +469,12 @@ def extract_map_data(map_obj) -> dict:
         'scale': map_obj.scale or '',
         'publisher': map_obj.publisher or '',
         'coverage_area': map_obj.coverage_area or '',
+        'projection': map_obj.projection.name if map_obj.projection else '',
+        'publication_date': str(map_obj.publication_date) if map_obj.publication_date else '',
+        'version': map_obj.version or '',
+        'related_events': map_obj.related_events or '',
+        'cultural_context': map_obj.cultural_context or '',
+        'color_mode': map_obj.color_mode or '',
     }
 
 
@@ -481,7 +487,8 @@ def calculate_data_diff(old_data: dict, new_data: dict) -> dict:
         'title', 'subtitle', 'description', 'keywords',
         'historical_period', 'map_type', 'geographic_regions',
         'cartographer', 'language', 'scale', 'publisher',
-        'coverage_area',
+        'coverage_area', 'projection', 'publication_date',
+        'version', 'related_events', 'cultural_context', 'color_mode',
     ]
 
     for field in comparable_fields:

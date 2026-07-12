@@ -8,7 +8,7 @@
 
           <el-input
             v-model="localSearch"
-            placeholder="搜索地图..."
+            placeholder="搜索标题、描述、朝代、区域、制图者..."
             clearable
             :prefix-icon="Search"
             class="search-input"
@@ -258,7 +258,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, FormInstance, FormRules } from 'element-plus'
 import { UploadFilled, Grid, List, Search, Loading } from '@element-plus/icons-vue'
@@ -296,6 +296,21 @@ const userStore = useUserStore()
 // 收藏和选择状态
 const collectedMaps = ref<Set<number>>(new Set())
 const selectedMaps = ref<Set<number>>(new Set())
+
+// 从后端数据同步收藏状态
+const syncCollectionState = () => {
+  if (!userStore.isLoggedIn) {
+    collectedMaps.value = new Set()
+    return
+  }
+  const newSet = new Set<number>()
+  for (const map of mapStore.maps) {
+    if (map.is_collected) {
+      newSet.add(map.id)
+    }
+  }
+  collectedMaps.value = newSet
+}
 
 // 视图模式
 const viewMode = ref<'grid' | 'list'>('grid')
@@ -510,6 +525,11 @@ const submitUpload = async () => {
     }
   })
 }
+
+// 监听地图数据变化，同步收藏状态
+watch(() => mapStore.maps, () => {
+  syncCollectionState()
+}, { deep: true })
 
 // 初始化
 onMounted(async () => {

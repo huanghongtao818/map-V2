@@ -15,13 +15,23 @@
         :key="piece.image_id"
         :piece="piece"
         :image="getImageForPiece(piece.image_id)"
-        :is-selected="piece.image_id === selectedPieceId"
+        :is-selected="selectedPieceIds.has(piece.image_id)"
         :zoom="zoom"
+        :selected-count="selectedPieceIds.size"
         @drag-move="onPieceDragMove"
         @drag-end="onPieceDragEnd"
         @select="onPieceSelect"
         @rotate="onPieceRotate"
         @unplace="onPieceUnplace"
+      />
+
+      <!-- 吸附辅助线 -->
+      <div
+        v-for="(guide, i) in snapGuides"
+        :key="'guide-' + i"
+        class="snap-guide"
+        :class="'snap-guide-' + guide.type"
+        :style="guideStyle(guide)"
       />
 
       <!-- 画布中心十字标记 -->
@@ -38,13 +48,13 @@ import PuzzlePiece from './PuzzlePiece.vue'
 const store = usePuzzleStore()
 const workspaceRef = ref<HTMLElement | null>(null)
 
-// 缩放 / 平移
 const zoom = computed(() => store.viewport.zoom)
 const panX = computed(() => store.viewport.panX)
 const panY = computed(() => store.viewport.panY)
 const canvasWidth = computed(() => store.canvasWidth)
 const canvasHeight = computed(() => store.canvasHeight)
-const selectedPieceId = computed(() => store.selectedPieceId)
+const selectedPieceIds = computed(() => store.selectedPieceIds)
+const snapGuides = computed(() => store.snapGuides)
 
 const placedPieces = computed(() => {
   const result: import('@/types/puzzle').PuzzlePieceState[] = []
@@ -65,26 +75,35 @@ function getImageForPiece(imageId: number) {
   return store.images.find(img => img.id === imageId)!
 }
 
+// ── 吸附辅助线样式 ──
+function guideStyle(guide: { type: 'horizontal' | 'vertical'; position: number }) {
+  if (guide.type === 'vertical') {
+    return { left: guide.position + 'px', top: '0', width: '1px', height: canvasHeight.value + 'px' }
+  } else {
+    return { top: guide.position + 'px', left: '0', height: '1px', width: canvasWidth.value + 'px' }
+  }
+}
+
 // ── 缩放 ──
 function onWheel(e: WheelEvent) {
   const delta = e.deltaY > 0 ? -0.1 : 0.1
   const newZoom = Math.min(5, Math.max(0.1, zoom.value + delta))
-
-  // 以光标为中心缩放
   const rect = workspaceRef.value?.getBoundingClientRect()
   if (rect) {
     const mouseX = e.clientX - rect.left
     const mouseY = e.clientY - rect.top
     const scale = newZoom / zoom.value
-    const newPanX = mouseX - scale * (mouseX - panX.value)
-    const newPanY = mouseY - scale * (mouseY - panY.value)
-    store.setViewport({ zoom: newZoom, panX: newPanX, panY: newPanY })
+    store.setViewport({
+      zoom: newZoom,
+      panX: mouseX - scale * (mouseX - panX.value),
+      panY: mouseY - scale * (mouseY - panY.value),
+    })
   } else {
     store.setViewport({ zoom: newZoom })
   }
 }
 
-// ── 平移（Alt+拖拽 / 中键拖拽）──
+// ── 画布平移（空白区域直接拖拽） ──
 let isPanning = false
 let panStartX = 0
 let panStartY = 0
@@ -92,27 +111,33 @@ let panStartPanX = 0
 let panStartPanY = 0
 
 function onWorkspaceMouseDown(e: MouseEvent) {
-  // Alt+左键 或 中键 触发平移
-  if (e.altKey || e.button === 1) {
+  const isMiddleButton = e.button === 1
+  const isAltDrag = e.altKey && e.button === 0
+  const isBlankArea = e.button === 0 && (e.target as HTMLElement).closest('.puzzle-piece') === null
+
+  if (isMiddleButton || isAltDrag || isBlankArea) {
     isPanning = true
     panStartX = e.clientX
     panStartY = e.clientY
     panStartPanX = panX.value
     panStartPanY = panY.value
 
-    const onMove = (ev: MouseEvent) => {
-      if (!isPanning) return
-      const dx = ev.clientX - panStartX
-      const dy = ev.clientY - panStartY
-      store.setViewport({ panX: panStartPanX + dx, panY: panStartPanY + dy })
+    if (isBlankArea && !e.altKey && !e.ctrlKey && !e.metaKey) {
+      store.deselectAll()
     }
 
+    const onMove = (ev: MouseEvent) => {
+      if (!isPanning) return
+      store.setViewport({
+        panX: panStartPanX + ev.clientX - panStartX,
+        panY: panStartPanY + ev.clientY - panStartY,
+      })
+    }
     const onUp = () => {
       isPanning = false
       window.removeEventListener('mousemove', onMove)
       window.removeEventListener('mouseup', onUp)
     }
-
     window.addEventListener('mousemove', onMove)
     window.addEventListener('mouseup', onUp)
     e.preventDefault()
@@ -121,17 +146,24 @@ function onWorkspaceMouseDown(e: MouseEvent) {
 
 // ── 碎片交互 ──
 function onPieceDragMove(imageId: number, dx: number, dy: number) {
-  const piece = store.pieces.get(imageId)
-  if (!piece) return
-  store.movePiece(imageId, piece.x + dx, piece.y + dy)
+  if (selectedPieceIds.value.size > 1 && selectedPieceIds.value.has(imageId)) {
+    // 多选/成组模式：所有选中碎片一起移动
+    store.moveSelectedPieces(dx, dy)
+  } else {
+    // 单碎片：使用吸附
+    const piece = store.pieces.get(imageId)
+    if (!piece) return
+    store.movePieceWithSnap(imageId, piece.x + dx, piece.y + dy)
+  }
 }
 
 function onPieceDragEnd(imageId: number) {
   store.bringToFront(imageId)
+  store.endDrag(imageId)  // 检查相邻 → 自动成组
 }
 
-function onPieceSelect(imageId: number) {
-  store.selectPiece(imageId)
+function onPieceSelect(imageId: number, multi: boolean) {
+  store.toggleSelectPiece(imageId, multi)
 }
 
 function onPieceRotate(imageId: number, clockwise: boolean) {
@@ -143,24 +175,30 @@ function onPieceUnplace(imageId: number) {
 }
 
 function onCanvasClick() {
-  store.selectPiece(null)
+  store.deselectAll()
 }
 
 // ── 键盘快捷键 ──
 function onKeyDown(e: KeyboardEvent) {
-  // R: 旋转
   if (e.key === 'r' || e.key === 'R') {
-    if (selectedPieceId.value !== null) {
-      store.rotatePiece(selectedPieceId.value, !e.shiftKey)
+    if (store.hasSelection) {
+      const firstId = selectedPieceIds.value.values().next().value
+      if (firstId !== undefined) store.rotatePiece(firstId, !e.shiftKey)
     }
     return
   }
 
-  // Delete: 放回托盘
   if (e.key === 'Delete' || e.key === 'Backspace') {
-    if (selectedPieceId.value !== null) {
-      store.unplacePiece(selectedPieceId.value)
+    if (store.hasSelection) {
+      ;[...selectedPieceIds.value].forEach(id => store.unplacePiece(id))
     }
+    return
+  }
+
+  // Ctrl+A: 全选
+  if ((e.ctrlKey || e.metaKey) && e.key === 'a') {
+    e.preventDefault()
+    store.selectAll()
     return
   }
 
@@ -171,21 +209,24 @@ function onKeyDown(e: KeyboardEvent) {
     return
   }
 
-  // Escape: 取消选中
+  // Ctrl+G: 解组
+  if ((e.ctrlKey || e.metaKey) && e.key === 'g') {
+    e.preventDefault()
+    if (store.hasSelection) {
+      const firstId = selectedPieceIds.value.values().next().value
+      if (firstId !== undefined) store.ungroupAll(firstId)
+    }
+    return
+  }
+
   if (e.key === 'Escape') {
-    store.selectPiece(null)
+    store.deselectAll()
   }
 }
 
-onMounted(() => {
-  window.addEventListener('keydown', onKeyDown)
-})
+onMounted(() => { window.addEventListener('keydown', onKeyDown) })
+onUnmounted(() => { window.removeEventListener('keydown', onKeyDown) })
 
-onUnmounted(() => {
-  window.removeEventListener('keydown', onKeyDown)
-})
-
-// 暴露方法给父组件
 defineExpose({
   zoomIn: () => store.setViewport({ zoom: Math.min(5, zoom.value + 0.2) }),
   zoomOut: () => store.setViewport({ zoom: Math.max(0.1, zoom.value - 0.2) }),
@@ -193,19 +234,12 @@ defineExpose({
   fitView: () => {
     const rect = workspaceRef.value?.getBoundingClientRect()
     if (!rect) return
-    const zx = rect.width / canvasWidth.value
-    const zy = rect.height / canvasHeight.value
-    const z = Math.min(zx, zy, 1) * 0.9
-    store.setViewport({
-      zoom: z,
-      panX: (rect.width - canvasWidth.value * z) / 2,
-      panY: (rect.height - canvasHeight.value * z) / 2,
-    })
+    const z = Math.min(rect.width / canvasWidth.value, rect.height / canvasHeight.value, 1) * 0.9
+    store.setViewport({ zoom: z, panX: (rect.width - canvasWidth.value * z) / 2, panY: (rect.height - canvasHeight.value * z) / 2 })
   },
   addPieceToCenter: (imageId: number) => {
     const rect = workspaceRef.value?.getBoundingClientRect()
     if (!rect) return
-    // 计算视口中心在画布坐标系中的位置
     const centerX = (-panX.value + rect.width / 2) / zoom.value
     const centerY = (-panY.value + rect.height / 2) / zoom.value
     store.placePiece(imageId, centerX - 100, centerY - 100)
@@ -219,8 +253,9 @@ defineExpose({
   overflow: hidden;
   background: #1a1a2e;
   position: relative;
-  cursor: default;
+  cursor: grab;
 }
+.puzzle-workspace:active { cursor: grabbing; }
 
 .puzzle-canvas {
   position: relative;
@@ -236,29 +271,17 @@ defineExpose({
 }
 
 .canvas-center-cross {
-  position: absolute;
-  width: 20px;
-  height: 20px;
-  transform: translate(-50%, -50%);
-  pointer-events: none;
+  position: absolute; width: 20px; height: 20px;
+  transform: translate(-50%, -50%); pointer-events: none;
 }
-
 .canvas-center-cross::before,
 .canvas-center-cross::after {
-  content: '';
-  position: absolute;
-  background: rgba(255, 255, 255, 0.15);
+  content: ''; position: absolute; background: rgba(255, 255, 255, 0.15);
 }
+.canvas-center-cross::before { width: 1px; height: 100%; left: 50%; }
+.canvas-center-cross::after { width: 100%; height: 1px; top: 50%; }
 
-.canvas-center-cross::before {
-  width: 1px;
-  height: 100%;
-  left: 50%;
-}
-
-.canvas-center-cross::after {
-  width: 100%;
-  height: 1px;
-  top: 50%;
-}
+.snap-guide { position: absolute; pointer-events: none; z-index: 9999; }
+.snap-guide-vertical { background: #ff6b6b; opacity: 0.7; }
+.snap-guide-horizontal { background: #ff6b6b; opacity: 0.7; }
 </style>

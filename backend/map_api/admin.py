@@ -142,6 +142,6 @@ class PuzzleSessionAdmin(admin.ModelAdmin):
     readonly_fields = ('created_at', 'updated_at', 'state')
 
 # 自定义管理站点标题和头部
-admin.site.site_header = '历史地图资源库管理系统'
-admin.site.site_title = '历史地图资源库'
+admin.site.site_header = '湖北历史地图资源库管理系统'
+admin.site.site_title = '湖北历史地图资源库'
 admin.site.index_title = '管理面板'

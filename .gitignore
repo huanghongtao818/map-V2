@@ -1,5 +1,5 @@
 # ============================
-# 历史地图资源库系统 - Git 忽略策略
+# 湖北历史地图资源库 - Git 忽略策略
 # 核心原则：只传代码，不传图片/依赖/临时文件
 # ============================
 
@@ -9,6 +9,14 @@ backend/media/thumbnails/
 backend/media/generated/
 backend/media/temp/
 backend/media/*.csv
+backend/media_bak*/
+backend/db.sqlite3.bak*
+
+# ---------- 工作目录 ----------
+workspace/
+
+# ---------- 大文件 ----------
+*.pptx
 
 # ---------- 原始地图数据目录（占 240G+） ----------
 武汉历史地图集*/

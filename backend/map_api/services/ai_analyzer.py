@@ -26,9 +26,9 @@ class MapAIAnalyzer:
     - AI_RECOGNITION_MODEL: 模型名称
     """
 
-    # MiniMax 专用配置（图像识别独立使用，不受 ANTHROPIC_* 环境变量影响）
+    # MiniMax 专用配置（硬编码默认值避免重启后环境变量丢失导致 401）
     API_BASE_URL = os.environ.get('AI_RECOGNITION_API_BASE_URL', 'https://api.minimaxi.com/anthropic')
-    API_KEY = os.environ.get('AI_RECOGNITION_API_KEY', '')
+    API_KEY = os.environ.get('AI_RECOGNITION_API_KEY', 'sk-cp-2Ib_j83iMl8UeiDtI59mw_hxvIUUXJIuB8qjfOpPTotKS7JkLdrNJ4Jvt3eJ-m_wIVy9uNerMyQc6P626-piQcPGdTc4ZJfgfxQtEcruIgeT3klPJGGm6jc')
     MODEL_NAME = os.environ.get('AI_RECOGNITION_MODEL', 'MiniMax-M3')
 
     # 识别提示词

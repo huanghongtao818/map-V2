@@ -2,7 +2,7 @@
  * 图片URL处理工具函数
  */
 
-import type { MapListItem, MapDetail } from '@/types/map'
+import type { MapListItem, MapDetail, MapImageItem } from '@/types/map'
 
 /**
  * 将后端返回的绝对URL转换为相对路径，走前端代理
@@ -63,4 +63,38 @@ export const getMapOriginalUrl = (map: MapListItem | MapDetail): string => {
 
   // 最后兜底：约定路径的缩略图
   return `/media/thumbnails/${map.id}_thumb.jpg`
+}
+
+/**
+ * 获取多图地图指定页的原图 URL
+ */
+export const getMapPageImageUrl = (image: MapImageItem): string => {
+  if (image.image_url && isBrowserDisplayable(image.image_url)) {
+    return toRelativeUrl(image.image_url)
+  }
+  if (image.thumbnail_url) {
+    return toRelativeUrl(image.thumbnail_url)
+  }
+  return ''
+}
+
+/**
+ * 获取多图地图指定页的缩略图 URL
+ */
+export const getMapPageThumbnailUrl = (image: MapImageItem): string => {
+  if (image.thumbnail_url) {
+    return toRelativeUrl(image.thumbnail_url)
+  }
+  if (image.image_url) {
+    return toRelativeUrl(image.image_url)
+  }
+  return ''
+}
+
+/**
+ * 判断地图是否为多图记录
+ */
+export const isMultiImageMap = (map: MapDetail): boolean => {
+  return (map.image_count != null && map.image_count > 1)
+    || (map.images && map.images.length > 1)
 }

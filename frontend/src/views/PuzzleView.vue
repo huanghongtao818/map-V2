@@ -59,15 +59,21 @@
         :zoom="store.viewport.zoom"
         :placed-count="store.placedCount"
         :total-count="store.totalCount"
-        :has-selection="store.selectedPieceId !== null"
+        :selected-count="store.selectedPieceIds.size"
+        :has-selection="store.hasSelection"
         :saving="store.saving"
         :dirty="store.dirty"
+        :snap-enabled="store.snapEnabled"
         @zoom-in="workspaceRef?.zoomIn()"
         @zoom-out="workspaceRef?.zoomOut()"
         @reset-view="workspaceRef?.resetView()"
         @fit-view="workspaceRef?.fitView()"
         @rotate-left="onRotateLeft"
         @rotate-right="onRotateRight"
+        @select-all="store.selectAll()"
+        @deselect-all="store.deselectAll()"
+        @toggle-snap="store.snapEnabled = !store.snapEnabled"
+        @ungroup="onUngroup"
         @save="store.save()"
         @export="showExportDialog = true"
       />
@@ -107,7 +113,7 @@
         <span v-if="store.lastSavedAt">上次保存: {{ formatTime(store.lastSavedAt.toISOString()) }}</span>
         <span v-else-if="store.dirty" class="unsaved">● 未保存</span>
         <span class="shortcuts-hint">
-          R 旋转 · Shift+R 反转 · Delete 放回 · Ctrl+S 保存 · Alt+拖拽 平移
+          拖拽空白区平移 · Ctrl/Shift+点击多选 · Ctrl+A 全选 · Ctrl+G 解组 · R 旋转 · Delete 放回 · Ctrl+S 保存
         </span>
       </div>
     </template>
@@ -115,7 +121,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, onUnmounted, watch } from 'vue'
+import { ref, onMounted, onUnmounted } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { Loading } from '@element-plus/icons-vue'
@@ -194,14 +200,23 @@ function startTrayDrag(imageId: number, e: MouseEvent) {
 }
 
 function onRotateLeft() {
-  if (store.selectedPieceId !== null) {
-    store.rotatePiece(store.selectedPieceId, false)
+  if (store.hasSelection) {
+    const firstId = store.selectedPieceIds.values().next().value
+    if (firstId !== undefined) store.rotatePiece(firstId, false)
   }
 }
 
 function onRotateRight() {
-  if (store.selectedPieceId !== null) {
-    store.rotatePiece(store.selectedPieceId, true)
+  if (store.hasSelection) {
+    const firstId = store.selectedPieceIds.values().next().value
+    if (firstId !== undefined) store.rotatePiece(firstId, true)
+  }
+}
+
+function onUngroup() {
+  if (store.hasSelection) {
+    const firstId = store.selectedPieceIds.values().next().value
+    if (firstId !== undefined) store.ungroupAll(firstId)
   }
 }
 

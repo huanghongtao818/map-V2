@@ -5,37 +5,59 @@
         <div class="header-content">
           <h2>地图对比</h2>
           <div class="map-selectors">
-            <div class="map-selector">
-              <span>地图1：</span>
-              <el-select
-                v-model="selectedMap1"
-                placeholder="选择地图"
-                @change="handleMapChange"
-              >
-                <el-option
-                  v-for="map in mapStore.maps"
-                  :key="map.id"
-                  :label="map.title"
-                  :value="map.id"
-                />
-              </el-select>
+            <!-- 地图1选择槽位 -->
+            <div class="map-slot" @click="openSelection('map1')">
+              <template v-if="map1Info">
+                <img :src="getMapImageUrl(map1Info)" class="slot-thumb" @error="onThumbError($event, 1)" />
+                <div class="slot-info">
+                  <p class="slot-title">{{ map1Info.title }}</p>
+                  <div class="slot-tags">
+                    <el-tag v-if="map1Info.historical_period_name" size="small" type="info">
+                      {{ map1Info.historical_period_name }}
+                    </el-tag>
+                    <el-tag v-if="map1Info.map_type_name" size="small">
+                      {{ map1Info.map_type_name }}
+                    </el-tag>
+                  </div>
+                </div>
+                <el-button size="small" type="primary" link>更换</el-button>
+              </template>
+              <template v-else>
+                <div class="slot-placeholder">
+                  <el-icon :size="20"><Plus /></el-icon>
+                  <span>选择地图1</span>
+                </div>
+              </template>
             </div>
-            <div class="map-selector">
-              <span>地图2：</span>
-              <el-select
-                v-model="selectedMap2"
-                placeholder="选择地图"
-                @change="handleMapChange"
-              >
-                <el-option
-                  v-for="map in mapStore.maps"
-                  :key="map.id"
-                  :label="map.title"
-                  :value="map.id"
-                />
-              </el-select>
+
+            <span class="vs-divider">VS</span>
+
+            <!-- 地图2选择槽位 -->
+            <div class="map-slot" @click="openSelection('map2')">
+              <template v-if="map2Info">
+                <img :src="getMapImageUrl(map2Info)" class="slot-thumb" @error="onThumbError($event, 2)" />
+                <div class="slot-info">
+                  <p class="slot-title">{{ map2Info.title }}</p>
+                  <div class="slot-tags">
+                    <el-tag v-if="map2Info.historical_period_name" size="small" type="info">
+                      {{ map2Info.historical_period_name }}
+                    </el-tag>
+                    <el-tag v-if="map2Info.map_type_name" size="small">
+                      {{ map2Info.map_type_name }}
+                    </el-tag>
+                  </div>
+                </div>
+                <el-button size="small" type="primary" link>更换</el-button>
+              </template>
+              <template v-else>
+                <div class="slot-placeholder">
+                  <el-icon :size="20"><Plus /></el-icon>
+                  <span>选择地图2</span>
+                </div>
+              </template>
             </div>
           </div>
+
           <div class="compare-controls">
             <el-radio-group v-model="compareMode" @change="handleModeChange">
               <el-radio-button :value="'side'">并排对比</el-radio-button>
@@ -83,6 +105,15 @@
         </div>
       </el-main>
     </el-container>
+
+    <!-- 地图选择对话框 -->
+    <MapSelectionDialog
+      v-model="dialogVisible"
+      :target-slot="selectingSlot"
+      :current-map1-id="selectedMap1"
+      :current-map2-id="selectedMap2"
+      @map-selected="handleMapSelected"
+    />
   </div>
 </template>
 
@@ -90,8 +121,11 @@
 import { ref, onMounted, onUnmounted, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
+import { Plus } from '@element-plus/icons-vue'
 import { useMapStore } from '@/stores/map'
-import { getMapOriginalUrl } from '@/utils/imageUtils'
+import { getMapOriginalUrl, getMapImageUrl } from '@/utils/imageUtils'
+import MapSelectionDialog from '@/components/MapSelectionDialog.vue'
+import type { MapListItem } from '@/types/map'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 
@@ -105,6 +139,14 @@ const selectedMap1 = ref<number>()
 const selectedMap2 = ref<number>()
 const overlayOpacity = ref(0.5)
 
+// 地图展示信息（用于槽位显示标题/缩略图）
+const map1Info = ref<MapListItem | null>(null)
+const map2Info = ref<MapListItem | null>(null)
+
+// 对话框状态
+const dialogVisible = ref(false)
+const selectingSlot = ref<'map1' | 'map2'>('map1')
+
 // 地图实例
 let map1: L.Map | null = null
 let map2: L.Map | null = null
@@ -117,21 +159,74 @@ let map2Layer: L.ImageOverlay | null = null
 let mouseMoveHandler: ((e: MouseEvent) => void) | null = null
 let mouseUpHandler: (() => void) | null = null
 
+// 打开选择对话框
+const openSelection = (slot: 'map1' | 'map2') => {
+  selectingSlot.value = slot
+  dialogVisible.value = true
+}
+
+// 处理对话框选中地图
+const handleMapSelected = (map: MapListItem, slot: 'map1' | 'map2') => {
+  if (slot === 'map1') {
+    selectedMap1.value = map.id
+    map1Info.value = map
+  } else {
+    selectedMap2.value = map.id
+    map2Info.value = map
+  }
+  handleMapChange()
+}
+
+// 缩略图加载失败处理
+const onThumbError = (e: Event, slot: number) => {
+  const img = e.target as HTMLImageElement
+  img.src = 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" width="60" height="60"><rect fill="%23f0f2f5" width="60" height="60"/><text x="50%" y="50%" text-anchor="middle" dy=".3em" fill="%23c0c4cc" font-size="12">无图</text></svg>'
+}
+
 // 从路由参数获取初始地图选择
 onMounted(async () => {
   const { map1: map1Id, map2: map2Id } = route.query
   if (map1Id) selectedMap1.value = Number(map1Id)
   if (map2Id) selectedMap2.value = Number(map2Id)
 
-  // 加载地图列表
-  if (mapStore.maps.length === 0) {
-    await mapStore.fetchMaps()
-  }
+  // 如果 URL 带有地图 ID，获取信息并初始化对比
+  if (selectedMap1.value || selectedMap2.value) {
+    const promises: Promise<any>[] = []
+    if (selectedMap1.value) {
+      promises.push(
+        mapStore.fetchMapDetail(selectedMap1.value).then(detail => {
+          map1Info.value = mapDetailToListItem(detail)
+        })
+      )
+    }
+    if (selectedMap2.value) {
+      promises.push(
+        mapStore.fetchMapDetail(selectedMap2.value).then(detail => {
+          map2Info.value = mapDetailToListItem(detail)
+        })
+      )
+    }
+    await Promise.all(promises)
 
-  // 初始化地图
-  if (selectedMap1.value && selectedMap2.value) {
-    await initializeMaps()
+    if (selectedMap1.value && selectedMap2.value) {
+      await initializeMaps()
+    }
   }
+})
+
+// 将 MapDetail 转为 MapListItem 格式（用于槽位展示）
+const mapDetailToListItem = (detail: any): MapListItem => ({
+  id: detail.id,
+  title: detail.title,
+  subtitle: detail.subtitle,
+  thumbnail_url: detail.thumbnail_url,
+  map_file_url: detail.map_file_url,
+  historical_period_name: detail.historical_period?.name || '',
+  map_type_name: detail.map_type?.name || '',
+  cartographer_name: detail.cartographer?.name || '',
+  view_count: detail.view_count || 0,
+  average_rating: detail.average_rating || 0,
+  created_at: detail.created_at || ''
 })
 
 // 清理地图实例和事件监听器
@@ -158,7 +253,7 @@ const cleanupMaps = () => {
   if (map2) map2.remove()
   if (overlayMap) overlayMap.remove()
   if (swipeMap) swipeMap.remove()
-  
+
   map1 = null
   map2 = null
   overlayMap = null
@@ -212,6 +307,11 @@ const initializeMaps = async () => {
       mapStore.fetchMapDetail(selectedMap1.value),
       mapStore.fetchMapDetail(selectedMap2.value)
     ])
+
+    if (!map1Data || !map2Data) {
+      ElMessage.error('无法加载地图信息')
+      return
+    }
 
     const map1Url = getMapOriginalUrl(map1Data)
     const map2Url = getMapOriginalUrl(map2Data)
@@ -371,6 +471,10 @@ const updateOverlayOpacity = () => {
 // 处理地图选择变化
 const handleMapChange = () => {
   if (selectedMap1.value && selectedMap2.value) {
+    if (selectedMap1.value === selectedMap2.value) {
+      ElMessage.warning('请选择不同的地图进行对比')
+      return
+    }
     initializeMaps()
   }
 }
@@ -384,7 +488,6 @@ const handleModeChange = () => {
 </script>
 
 <style scoped>
-/* 保持原有样式不变 */
 .compare-view {
   height: 100vh;
   background-color: #f5f7fa;
@@ -406,30 +509,78 @@ const handleModeChange = () => {
 }
 
 .header-content h2 {
-  margin: 0 0 20px;
+  margin: 0 0 16px;
   font-size: 24px;
   color: #303133;
 }
 
 .map-selectors {
   display: flex;
-  gap: 20px;
-  margin-bottom: 20px;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 16px;
 }
 
-.map-selector {
+/* 地图选择槽位 */
+.map-slot {
   display: flex;
   align-items: center;
   gap: 10px;
+  padding: 8px 14px;
+  border: 2px dashed #dcdfe6;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: all 0.2s;
+  min-height: 56px;
+  flex: 1;
+  max-width: 400px;
+}
+.map-slot:hover {
+  border-color: #409eff;
+  background: #f5f9ff;
 }
 
-.map-selector span {
+.slot-thumb {
+  width: 44px;
+  height: 44px;
+  border-radius: 4px;
+  object-fit: cover;
+  flex-shrink: 0;
+  background: #f0f2f5;
+}
+
+.slot-info {
+  flex: 1;
+  min-width: 0;
+}
+.slot-title {
+  font-size: 13px;
+  color: #303133;
+  margin: 0 0 2px;
   white-space: nowrap;
-  color: #606266;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.slot-tags {
+  display: flex;
+  gap: 4px;
 }
 
-.map-selector .el-select {
-  width: 240px;
+.slot-placeholder {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #909399;
+  font-size: 13px;
+  width: 100%;
+  justify-content: center;
+}
+
+.vs-divider {
+  font-size: 16px;
+  font-weight: bold;
+  color: #c0c4cc;
+  flex-shrink: 0;
 }
 
 .compare-controls {
@@ -519,6 +670,10 @@ const handleModeChange = () => {
 
   .map-selectors {
     flex-direction: column;
+  }
+
+  .map-slot {
+    max-width: none;
   }
 }
 </style>

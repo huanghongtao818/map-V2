@@ -464,12 +464,13 @@ class MapViewHistory(models.Model):
     """浏览历史模型"""
     user = models.ForeignKey(User, on_delete=models.CASCADE)
     map = models.ForeignKey(HistoricalMap, on_delete=models.CASCADE)
-    viewed_at = models.DateTimeField('浏览时间', auto_now=True)
+    viewed_at = models.DateTimeField('浏览时间', auto_now_add=True)
 
     class Meta:
         verbose_name = '浏览历史'
         verbose_name_plural = '浏览历史'
         ordering = ['-viewed_at']
+        unique_together = ['user', 'map']  # 同一用户同一地图只保留一条记录
 
     def __str__(self):
         return f'{self.user.username}浏览{self.map.title}'

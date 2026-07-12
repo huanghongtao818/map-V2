@@ -28,6 +28,10 @@
           class="thumbnail"
           @click="handleClick"
         />
+        <div v-if="map.image_count && map.image_count > 1" class="multi-badge">
+          <el-icon><Picture /></el-icon>
+          {{ map.image_count }}张
+        </div>
       </div>
     </div>
 
@@ -234,6 +238,22 @@ const getMapImageUrl = (m: MapListItem): string => {
   flex-shrink: 0;
   border-radius: var(--radius-md);
   overflow: hidden;
+  position: relative;
+}
+
+.multi-badge {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  background: rgba(0, 0, 0, 0.7);
+  color: #fff;
+  font-size: 10px;
+  padding: 2px 6px;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  z-index: 1;
 }
 
 .thumbnail {

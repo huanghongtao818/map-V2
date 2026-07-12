@@ -1,5 +1,5 @@
 #!/bin/bash
-# 历史地图资源库系统 - 停止开发环境
+# 湖北历史地图资源库 - 停止开发环境
 # 使用方式: bash scripts/dev-stop.sh
 
 PROJECT_DIR="/mnt/part2/map-V2"

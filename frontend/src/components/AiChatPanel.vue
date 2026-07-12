@@ -14,6 +14,81 @@
         <div class="header-left">
           <el-icon class="ai-icon"><MagicStick /></el-icon>
           <span class="title">AI讲解员</span>
+          <!-- 多图页码选择：紧凑翻页器 -->
+          <div v-if="isMultiImage" class="page-selector">
+            <el-button
+              size="small"
+              :icon="ArrowLeft"
+              :disabled="currentPage <= 0"
+              @click="switchPage(currentPage - 1)"
+              circle
+              plain
+            />
+            <el-button
+              size="small"
+              :type="currentPage > 0 ? 'primary' : 'default'"
+              @click="showPageInput = true"
+              class="page-display-btn"
+            >
+              {{ currentPage > 0 ? `${currentPage}/${totalPages}` : '整册' }}
+            </el-button>
+            <el-button
+              size="small"
+              :icon="ArrowRight"
+              :disabled="currentPage >= totalPages"
+              @click="switchPage(currentPage <= 0 ? 1 : currentPage + 1)"
+              circle
+              plain
+            />
+            <!-- 页码跳转弹窗 -->
+            <el-dialog
+              v-model="showPageInput"
+              title="跳转到页面"
+              width="320px"
+              :append-to-body="true"
+              :close-on-click-modal="true"
+              class="page-jump-dialog"
+            >
+              <div class="page-jump-content">
+                <el-input-number
+                  v-model="jumpPage"
+                  :min="0"
+                  :max="totalPages"
+                  size="large"
+                  controls-position="right"
+                />
+                <span class="page-jump-hint">
+                  0 = 整册概览，1~{{ totalPages }} = 对应页码
+                </span>
+                <!-- 有描述的页面快捷列表 -->
+                <div v-if="pagesWithDescription.length > 0" class="page-quick-list">
+                  <div class="quick-list-title">有AI描述的页面：</div>
+                  <el-scrollbar max-height="200px">
+                    <div
+                      v-for="img in pagesWithDescription"
+                      :key="img.page_number"
+                      class="quick-list-item"
+                      @click="jumpPage = img.page_number"
+                    >
+                      <span class="qli-num">P{{ img.page_number }}</span>
+                      <el-tag
+                        v-if="img.page_type"
+                        :type="pageTypeTagType(img.page_type)"
+                        size="small"
+                      >
+                        {{ pageTypeLabels[img.page_type] || img.page_type }}
+                      </el-tag>
+                      <span class="qli-desc">{{ img.page_description?.substring(0, 20) }}</span>
+                    </div>
+                  </el-scrollbar>
+                </div>
+              </div>
+              <template #footer>
+                <el-button @click="showPageInput = false">取消</el-button>
+                <el-button type="primary" @click="confirmJump">跳转</el-button>
+              </template>
+            </el-dialog>
+          </div>
         </div>
         <div class="header-right">
           <el-button
@@ -46,14 +121,27 @@
               <el-icon v-else><User /></el-icon>
             </div>
             <div class="message-content">
-              <div class="message-bubble" v-html="formatMessage(msg.content)"></div>
-              <div class="message-time">{{ msg.time }}</div>
+              <div v-if="msg.page" class="message-page-tag">
+                <el-tag size="small" type="info">{{ msg.page }}</el-tag>
+              </div>
+              <!-- 流式中：纯文本 + 闪烁光标 -->
+              <div
+                v-if="msg.streaming"
+                class="message-bubble streaming"
+              >{{ msg.content }}<span class="cursor"></span></div>
+              <!-- 流结束：完整 markdown 渲染 -->
+              <div
+                v-else
+                class="message-bubble"
+                v-html="formatMessage(msg.content)"
+              ></div>
+              <div class="message-time" v-if="!msg.streaming">{{ msg.time }}</div>
             </div>
           </div>
         </div>
 
-        <!-- 加载中 -->
-        <div v-if="isLoading" class="loading-message">
+        <!-- 等待首 token 的加载动画（仅在流式连接建立中显示） -->
+        <div v-if="isLoading && isWaitingFirstToken" class="loading-message">
           <div class="message-avatar">
             <el-icon><MagicStick /></el-icon>
           </div>
@@ -71,7 +159,7 @@
       <div class="chat-input">
         <el-input
           v-model="userInput"
-          placeholder="问我关于这张地图的任何问题..."
+          :placeholder="currentPage > 0 ? `问我关于第${currentPage}页的内容...` : '问我关于这张地图的任何问题...'"
           :disabled="isLoading"
           @keyup.enter="sendMessage"
           resize="none"
@@ -90,6 +178,7 @@
 
       <!-- 快捷问题 -->
       <div v-if="messages.length === 0" class="quick-questions">
+        <!-- 通用问题 -->
         <el-button
           v-for="q in quickQuestions"
           :key="q"
@@ -98,52 +187,128 @@
         >
           {{ q }}
         </el-button>
+        <!-- 多图：页面快捷入口 -->
+        <template v-if="quickPages.length > 0">
+          <el-button
+            v-for="qp in quickPages"
+            :key="qp.page_number"
+            size="small"
+            type="primary"
+            plain
+            @click="askAboutPage(qp.page_number, qp.label)"
+          >
+            {{ qp.label }}
+          </el-button>
+        </template>
       </div>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, computed, nextTick } from 'vue'
+import { ref, onMounted, computed, nextTick, watch } from 'vue'
 import { ElMessage, ElNotification } from 'element-plus'
 import {
   ChatDotRound,
   MagicStick,
   ArrowDown,
+  ArrowLeft,
+  ArrowRight,
   Close,
   User,
   Promotion
 } from '@element-plus/icons-vue'
 import { useUserStore } from '@/stores/user'
+import { useMapStore } from '@/stores/map'
 import api from '@/api/index'
+
+interface ChatMessage {
+  role: string
+  content: string
+  time: string
+  page?: string
+  streaming?: boolean
+}
 
 const props = defineProps<{
   mapId: number
+  viewingPage?: number  // 主画面当前正在查看的页码（由 MapDetailView 同步）
 }>()
 
 const userStore = useUserStore()
+const mapStore = useMapStore()
 
 // 状态
 const isExpanded = ref(false)
 const isLoading = ref(false)
+const isWaitingFirstToken = ref(false)  // 等待首个token时显示加载动画
 const userInput = ref('')
-const messages = ref<Array<{ role: string; content: string; time: string }>>([])
+const messages = ref<ChatMessage[]>([])
 const introText = ref('')
 const messagesContainer = ref<HTMLElement>()
 const unreadCount = ref(0)
-const hasChecked = ref(false) // 是否已执行过自动校验
+const hasChecked = ref(false)
+
+// 多图相关
+const isMultiImage = ref(false)
+const totalPages = ref(1)
+const currentPage = ref(0)  // 0=整册, N=第N页
+const quickPages = ref<Array<{ page_number: number; label: string }>>([])
+const showPageInput = ref(false)
+const jumpPage = ref(0)
+
+// 页面类型映射
+const pageTypeLabels: Record<string, string> = {
+  cover: '封面',
+  contents: '目录',
+  atlas_page: '舆图页',
+  text_page: '文字页',
+  back_cover: '封底',
+}
+
+function pageTypeTagType(pt: string): '' | 'success' | 'warning' | 'info' | 'danger' {
+  const map: Record<string, '' | 'success' | 'warning' | 'info' | 'danger'> = {
+    cover: '',
+    contents: 'info',
+    atlas_page: 'success',
+    text_page: 'warning',
+    back_cover: 'info',
+  }
+  return map[pt] || 'info'
+}
+
+// 页面列表（从 mapStore 获取）
+const pageList = computed(() => {
+  const map = mapStore.currentMap
+  if (!map || !map.images) return []
+  return map.images
+})
+
+// 有 AI 描述的页面（跳转弹窗中的快捷列表）
+const pagesWithDescription = computed(() => {
+  return pageList.value.filter(img => img.page_description || img.page_type === 'atlas_page')
+})
 
 // 响应式
 const isMobile = computed(() => window.innerWidth < 768)
 
-// 快捷问题
-const quickQuestions = ref([
-  '📜 这张地图的历史背景是什么？',
-  '🎯 当年为什么要绘制这张地图？',
-  '🔍 地图上有哪些值得注意的细节？',
-  '🌉 和现在相比有什么变化？',
-  '💎 这张地图的研究价值是什么？',
-])
+// 快捷问题（根据当前页面动态调整）
+const quickQuestions = computed(() => {
+  if (currentPage.value > 0) {
+    return [
+      `🔍 第${currentPage.value}页有哪些地名？`,
+      `📜 这一页的历史背景是什么？`,
+      `🌉 这一页和今天有什么不同？`,
+    ]
+  }
+  return [
+    '📜 这张地图的历史背景是什么？',
+    '🎯 当年为什么要绘制这张地图？',
+    '🔍 地图上有哪些值得注意的细节？',
+    '🌉 和现在相比有什么变化？',
+    '💎 这张地图的研究价值是什么？',
+  ]
+})
 
 // 切换面板
 function togglePanel() {
@@ -162,12 +327,27 @@ function togglePanel() {
   }
 }
 
+// 切换页面
+function switchPage(pageNum: number) {
+  currentPage.value = pageNum
+}
+
+// 确认跳转页码
+function confirmJump() {
+  switchPage(jumpPage.value)
+  showPageInput.value = false
+}
+
+// 监听主画面页码变化，自动同步到 AI 讲解员
+watch(() => props.viewingPage, (newPage) => {
+  if (newPage && newPage > 0 && isMultiImage.value) {
+    currentPage.value = newPage
+  }
+}, { immediate: true })
+
 // 静默AI校验
 async function triggerSilentCheck() {
-  // 检查用户是否登录（管理员或登录用户才能触发校验）
-  if (!userStore.isLoggedIn) {
-    return
-  }
+  if (!userStore.isLoggedIn) return
 
   try {
     const response = await api.post(`/api/maps/${props.mapId}/ai-silent-check/`, {}, {
@@ -177,7 +357,6 @@ async function triggerSilentCheck() {
 
     if (result.has_changes) {
       if (result.auto_applied) {
-        // 自动应用成功，显示轻量级通知
         ElNotification({
           title: 'AI数据优化',
           message: result.message,
@@ -186,7 +365,6 @@ async function triggerSilentCheck() {
           position: 'bottom-right'
         })
       } else {
-        // 需要人工审核，显示可操作通知
         ElNotification({
           title: '发现AI优化建议',
           message: `发现${result.diff?.changed_fields?.length || 0}处可优化的数据`,
@@ -194,14 +372,12 @@ async function triggerSilentCheck() {
           duration: 0,
           position: 'bottom-right',
           onClick: () => {
-            // 跳转到编辑页面查看AI建议
             window.location.href = `/map/${props.mapId}/edit?ai_review=true`
           }
         })
       }
     }
   } catch (err: any) {
-    // 静默失败，不打扰用户
     console.log('AI静默校验完成，无数据更新')
   }
 }
@@ -211,62 +387,236 @@ async function loadIntro() {
   try {
     const response = await api.get(`/api/maps/${props.mapId}/ai-chat/intro/`)
     introText.value = response.intro
+
+    // 解析多图信息
+    if (response.is_multi_image) {
+      isMultiImage.value = true
+      totalPages.value = response.total_pages || 1
+      quickPages.value = response.quick_pages || []
+    }
   } catch (err: any) {
     console.error('加载欢迎语失败:', err)
   }
 }
 
-// 发送消息
+// 从用户问题中自动检测页码
+function detectPageFromQuestion(question: string): number | null {
+  if (!isMultiImage.value) return null
+  // 匹配 "第X页" "第X张" "第X幅" "P27" "p27" 等模式
+  const patterns = [
+    /第\s*(\d+)\s*[页张幅]/,
+    /[Pp]\s*(\d+)/,
+    /第\s*(\d+)\s*/,
+    /(\d+)\s*页/,
+  ]
+  for (const pattern of patterns) {
+    const match = question.match(pattern)
+    if (match) {
+      const num = parseInt(match[1], 10)
+      if (num >= 1 && num <= totalPages.value) {
+        return num
+      }
+    }
+  }
+  return null
+}
+
+// 节流滚动
+let scrollPending = false
+function requestScroll() {
+  if (!scrollPending) {
+    scrollPending = true
+    requestAnimationFrame(() => {
+      scrollToBottom()
+      scrollPending = false
+    })
+  }
+}
+
+// 发送消息（SSE 流式）
 async function sendMessage() {
   const question = userInput.value.trim()
   if (!question || isLoading.value) return
 
+  // 多图记录：自动检测问题中的页码并切换
+  if (isMultiImage.value && currentPage.value === 0) {
+    const detectedPage = detectPageFromQuestion(question)
+    if (detectedPage && detectedPage !== currentPage.value) {
+      currentPage.value = detectedPage
+    }
+  }
+
   // 添加用户消息
-  const userMessage = {
+  const pageLabel = currentPage.value > 0 ? `第${currentPage.value}页` : ''
+  messages.value.push({
     role: 'user',
     content: question,
-    time: formatTime(new Date())
-  }
-  messages.value.push(userMessage)
+    time: formatTime(new Date()),
+    page: pageLabel || undefined,
+  })
   userInput.value = ''
   isLoading.value = true
+  isWaitingFirstToken.value = true
 
-  // 滚动到底部
+  // 添加占位 assistant 消息（流式填充）
+  messages.value.push({
+    role: 'assistant',
+    content: '',
+    time: '',
+    page: pageLabel || undefined,
+    streaming: true,
+  })
+  // 记住占位消息的索引，后续通过 messages.value[idx] 访问以触发 Vue 响应式
+  const assistantIdx = messages.value.length - 1
+
   nextTick(() => scrollToBottom())
 
   try {
-    // 构建历史记录（最近10轮）
-    const history = messages.value
-      .slice(-10, -1)
-      .map(msg => ({
-        question: msg.role === 'user' ? msg.content : '',
-        answer: msg.role === 'assistant' ? msg.content : ''
-      }))
-      .filter(h => h.question && h.answer)
+    // 构建历史记录（最近5轮对话，配对 user/assistant）
+    const allButCurrent = messages.value.slice(0, -2)  // 排除刚添加的 user + 占位 assistant
+    const history: Array<{ question: string; answer: string }> = []
+    for (let i = 0; i < allButCurrent.length; i++) {
+      if (
+        allButCurrent[i].role === 'user' &&
+        i + 1 < allButCurrent.length &&
+        allButCurrent[i + 1].role === 'assistant'
+      ) {
+        history.push({
+          question: allButCurrent[i].content,
+          answer: allButCurrent[i + 1].content
+        })
+        i++  // 跳过已配对的 assistant 消息
+      }
+    }
+    const recentHistory = history.slice(-5)
 
-    // 调用AI API（AI 讲解需要较长时间，给 120 秒超时）
-    const response = await api.post(`/api/maps/${props.mapId}/ai-chat/`, {
-      question,
-      history
-    }, {
-      timeout: 120000
+    // 构建请求参数
+    const payload: any = { question, history: recentHistory }
+    if (currentPage.value > 0) {
+      payload.page_number = currentPage.value
+    }
+
+    // 用 fetch 发起 SSE 流式请求
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+    }
+    const token = localStorage.getItem('token')
+    if (token) {
+      headers['Authorization'] = `Token ${token}`
+    }
+    const csrfToken = document.cookie.match(/csrftoken=([^;]+)/)?.[1]
+    if (csrfToken) {
+      headers['X-CSRFToken'] = csrfToken
+    }
+
+    const response = await fetch(`/api/maps/${props.mapId}/ai-chat/stream/`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(payload),
+      credentials: 'include',
     })
 
-    // 添加AI回复
-    messages.value.push({
-      role: 'assistant',
-      content: response.answer,
-      time: formatTime(new Date())
-    })
+    // 如果流式端点不可用（404等），回退到非流式
+    if (!response.ok || !response.body) {
+      // 尝试解析错误 JSON
+      let errorMsg = `请求失败 (${response.status})`
+      try {
+        const errData = await response.json()
+        errorMsg = errData.error || errorMsg
+      } catch {}
+      throw new Error(errorMsg)
+    }
 
-    // 滚动到底部
-    nextTick(() => scrollToBottom())
+    // 读取 SSE 流
+    const reader = response.body.getReader()
+    const decoder = new TextDecoder()
+    let buffer = ''
+    let currentEvent = ''
+
+    while (true) {
+      const { done, value } = await reader.read()
+      if (done) break
+
+      buffer += decoder.decode(value, { stream: true })
+      const lines = buffer.split('\n')
+      buffer = lines.pop() || ''  // 保留不完整的最后一行
+
+      for (const line of lines) {
+        if (line.startsWith('event:')) {
+          currentEvent = line.slice(6).trim()
+        } else if (line.startsWith('data:')) {
+          const dataStr = line.slice(5).trim()
+          if (!dataStr) continue
+
+          if (currentEvent === 'delta') {
+            try {
+              const data = JSON.parse(dataStr)
+              if (data.text) {
+                // 首个 token 到达，隐藏加载动画
+                if (isWaitingFirstToken.value) {
+                  isWaitingFirstToken.value = false
+                }
+                messages.value[assistantIdx].content += data.text
+                requestScroll()
+              }
+            } catch { /* 忽略 JSON 解析错误 */ }
+
+          } else if (currentEvent === 'done') {
+            // 流结束
+            break
+
+          } else if (currentEvent === 'error') {
+            try {
+              const data = JSON.parse(dataStr)
+              throw new Error(data.error || 'AI服务错误')
+            } catch (e) {
+              throw e
+            }
+          }
+        }
+      }
+    }
+
+    // 流完成，标记结束
+    messages.value[assistantIdx].streaming = false
+    messages.value[assistantIdx].time = formatTime(new Date())
 
   } catch (err: any) {
-    ElMessage.error(err.response?.data?.error || 'AI回复失败，请稍后重试')
+    // 如果 assistant 消息仍为空，删除占位消息
+    if (!messages.value[assistantIdx].content) {
+      messages.value.splice(assistantIdx, 1)
+      ElMessage.error(err.message || 'AI回复失败，请稍后重试')
+    } else {
+      // 已收到部分内容，保留并标记中断
+      messages.value[assistantIdx].streaming = false
+      messages.value[assistantIdx].time = formatTime(new Date())
+      messages.value[assistantIdx].content += '\n\n⚠️ 回复中断，请重新提问'
+    }
   } finally {
     isLoading.value = false
+    isWaitingFirstToken.value = false
   }
+}
+
+// 非流式回退发送
+async function sendMessageFallback(question: string, history: Array<{ question: string; answer: string }>, pageLabel: string) {
+  const payload: any = { question, history }
+  if (currentPage.value > 0) {
+    payload.page_number = currentPage.value
+  }
+
+  const response = await api.post(`/api/maps/${props.mapId}/ai-chat/`, payload, {
+    timeout: 120000
+  })
+
+  messages.value.push({
+    role: 'assistant',
+    content: response.answer,
+    time: formatTime(new Date()),
+    page: pageLabel || undefined,
+  })
+
+  nextTick(() => scrollToBottom())
 }
 
 // 快捷提问
@@ -275,33 +625,30 @@ function askQuestion(question: string) {
   sendMessage()
 }
 
-// 格式化消息（完整 Markdown → HTML 转换）
+// 关于某一页提问
+function askAboutPage(pageNumber: number, label: string) {
+  currentPage.value = pageNumber
+  userInput.value = `请详细讲解第${pageNumber}页的内容`
+  sendMessage()
+}
+
+// 格式化消息
 function formatMessage(text: string) {
   return text
-    // 标题：### → h3, ## → h2, # → h1
     .replace(/^### (.+)$/gm, '<h4>$1</h4>')
     .replace(/^## (.+)$/gm, '<h3>$1</h3>')
     .replace(/^# (.+)$/gm, '<h2>$1</h2>')
-    // 加粗：**text** 或 __text__
     .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
     .replace(/__(.+?)__/g, '<strong>$1</strong>')
-    // 斜体：*text* 或 _text_（避免与加粗冲突，只匹配单符号）
     .replace(/(?<!\*)\*(?!\*)(.+?)(?<!\*)\*(?!\*)/g, '<em>$1</em>')
     .replace(/(?<!_)_(?!_)(.+?)(?<!_)_(?!_)/g, '<em>$1</em>')
-    // 删除线：~~text~~
     .replace(/~~(.+?)~~/g, '<del>$1</del>')
-    // 无序列表：- item 或 * item
     .replace(/^[-*] (.+)$/gm, '<li>$1</li>')
-    // 有序列表：1. item
     .replace(/^\d+\. (.+)$/gm, '<li>$1</li>')
-    // 将连续的 <li> 包裹在 <ul> 中
     .replace(/((?:<li>.*<\/li>\n?)+)/g, '<ul>$1</ul>')
-    // 水平线：--- 或 ***
     .replace(/^[-*_]{3,}$/gm, '<hr>')
-    // 换行：两个以上换行 → 段落分隔，单个换行 → <br>
     .replace(/\n{2,}/g, '</p><p>')
     .replace(/\n/g, '<br>')
-    // 清理首尾残留标签
     .replace(/^<br>/, '')
     .replace(/<br>$/, '')
 }
@@ -380,7 +727,7 @@ onMounted(() => {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 16px 20px;
+  padding: 12px 20px;
   background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
   color: white;
 }
@@ -389,6 +736,8 @@ onMounted(() => {
   display: flex;
   align-items: center;
   gap: 10px;
+  flex: 1;
+  min-width: 0;
 }
 
 .ai-icon {
@@ -398,6 +747,92 @@ onMounted(() => {
 .title {
   font-size: 18px;
   font-weight: 600;
+  flex-shrink: 0;
+}
+
+/* 页码选择器 — 紧凑翻页器 */
+.page-selector {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 6px;
+}
+
+.page-selector :deep(.el-button.is-circle) {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+}
+
+.page-selector :deep(.el-button.is-circle .el-icon) {
+  font-size: 12px;
+}
+
+.page-display-btn {
+  font-size: 12px !important;
+  padding: 4px 8px !important;
+  height: 26px !important;
+  min-width: 52px;
+  cursor: pointer;
+}
+
+/* 页码跳转弹窗 */
+.page-jump-content {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  align-items: center;
+}
+
+.page-jump-content :deep(.el-input-number) {
+  width: 180px;
+}
+
+.page-jump-hint {
+  font-size: 12px;
+  color: #909399;
+  text-align: center;
+}
+
+.page-quick-list {
+  width: 100%;
+  border-top: 1px solid #ebeef5;
+  padding-top: 10px;
+}
+
+.quick-list-title {
+  font-size: 12px;
+  color: #606266;
+  margin-bottom: 6px;
+}
+
+.quick-list-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 12px;
+  transition: background 0.15s;
+}
+
+.quick-list-item:hover {
+  background: #f5f7fa;
+}
+
+.qli-num {
+  font-weight: 600;
+  color: #409EFF;
+  min-width: 26px;
+}
+
+.qli-desc {
+  color: #909399;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1;
 }
 
 /* 内容区域 */
@@ -515,11 +950,18 @@ onMounted(() => {
   max-width: 340px;
 }
 
+/* 页码标签 */
+.message-page-tag {
+  margin-bottom: 4px;
+}
+
 .message-bubble {
   padding: 12px 16px;
   border-radius: 12px;
   line-height: 1.6;
   font-size: 14px;
+  white-space: pre-wrap;
+  word-break: break-word;
 }
 
 .message-item.assistant .message-bubble {
@@ -596,6 +1038,27 @@ onMounted(() => {
   color: #999;
   margin-top: 4px;
   padding: 0 4px;
+}
+
+/* 流式打字光标 */
+.message-bubble.streaming {
+  background: white;
+  color: #333;
+}
+
+.message-bubble.streaming .cursor {
+  display: inline-block;
+  width: 2px;
+  height: 1em;
+  background: #667eea;
+  margin-left: 1px;
+  vertical-align: text-bottom;
+  animation: cursor-blink 0.8s steps(1) infinite;
+}
+
+@keyframes cursor-blink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0; }
 }
 
 /* 加载动画 */

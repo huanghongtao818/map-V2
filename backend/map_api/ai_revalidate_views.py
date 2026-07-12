@@ -825,19 +825,8 @@ def ai_revalidate_and_detach(request, map_id: int, page_number: int):
             "history_id": 123,      // 可选：复用已有识别结果（来自 ai_revalidate_page）
                                      // 不传则自动执行AI识别
         }
-
-    流程:
-    1. 获取/执行AI识别结果
-    2. 用AI识别的元数据创建新 HistoricalMap
-    3. 将该 MapImage 从原记录移到新记录
-    4. 原记录剩余图片重排页码，更新 source_type 和缩略图
-    5. 返回新记录ID
     """
-    from .models import (
-        HistoricalPeriod, MapType, Cartographer, MapLanguage,
-        ProjectionType, GeographicRegion, MapTheme,
-    )
-    from .services.smart_comparator import extract_map_data, calculate_data_diff
+    from .services.map_splitter import split_image_from_record
 
     try:
         source_map = HistoricalMap.objects.get(id=map_id)
@@ -905,7 +894,7 @@ def ai_revalidate_and_detach(request, map_id: int, page_number: int):
         confidence = page_data.pop('_confidence', None) or 0.7
         ai_model = analyzer.MODEL_NAME
 
-        # 转换为统一格式（与 new_data 格式对齐）
+        # 转换为统一格式
         ai_data = {
             'title': page_data.get('title', ''),
             'subtitle': page_data.get('subtitle', ''),
@@ -927,240 +916,33 @@ def ai_revalidate_and_detach(request, map_id: int, page_number: int):
             'color_mode': page_data.get('color_mode', ''),
         }
 
-    with transaction.atomic():
-        # ---- 创建新 HistoricalMap，使用AI识别的元数据 ----
-        new_map = HistoricalMap(
-            title=ai_data.get('title') or f"{source_map.title}(分离)",
-            subtitle=ai_data.get('subtitle', ''),
-            description=ai_data.get('description', ''),
-            keywords=ai_data.get('keywords', ''),
-            publisher=ai_data.get('publisher', ''),
-            scale=ai_data.get('scale', ''),
-            coverage_area=ai_data.get('coverage_area', ''),
-            coordinates=source_map.coordinates,  # AI不识别坐标，保留原值
-            related_events=ai_data.get('related_events', ''),
-            cultural_context=ai_data.get('cultural_context', ''),
-            color_mode=ai_data.get('color_mode', '') or source_map.color_mode,
-            source_folder=source_map.source_folder,
-            source_type='single',
-            ai_recognition_depth='cover_only',
-            ai_model_version=ai_model or source_map.ai_model_version,
-        )
+    # 委托给 map_splitter 服务
+    result = split_image_from_record(
+        source_map=source_map,
+        page_number=page_number,
+        ai_data=ai_data,
+        confidence=confidence,
+        ai_model=ai_model,
+    )
 
-        # 日期
-        pub_date_str = ai_data.get('publication_date', '')
-        if pub_date_str:
-            from datetime import datetime
-            for fmt in ['%Y-%m-%d', '%Y/%m/%d', '%Y年%m月%d日']:
-                try:
-                    new_map.publication_date = datetime.strptime(pub_date_str, fmt).date()
-                    break
-                except (ValueError, TypeError):
-                    continue
+    if not result.success:
+        return Response({"error": result.error}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
-        # 先保存以获取主键（FK需要id），map_file 暂不设置
-        new_map.save()
-
-        # FK 字段：通过名称查找或创建
-        if ai_data.get('historical_period'):
-            new_map.historical_period = HistoricalPeriod.objects.filter(
-                name=ai_data['historical_period']
-            ).first() or HistoricalPeriod.objects.create(name=ai_data['historical_period'])
-
-        if ai_data.get('map_type'):
-            new_map.map_type = MapType.objects.filter(
-                name=ai_data['map_type']
-            ).first() or MapType.objects.create(name=ai_data['map_type'])
-
-        if ai_data.get('cartographer'):
-            new_map.cartographer = Cartographer.objects.filter(
-                name=ai_data['cartographer']
-            ).first() or Cartographer.objects.create(
-                name=ai_data['cartographer'], type='person'
-            )
-
-        if ai_data.get('language'):
-            new_map.language = MapLanguage.objects.filter(
-                name=ai_data['language']
-            ).first() or MapLanguage.objects.create(
-                name=ai_data['language'], code='unknown'
-            )
-
-        if ai_data.get('projection'):
-            new_map.projection = ProjectionType.objects.filter(
-                name=ai_data['projection']
-            ).first() or ProjectionType.objects.create(name=ai_data['projection'])
-
-        # M2M 字段
-        if ai_data.get('geographic_regions'):
-            regions_data = ai_data['geographic_regions']
-            if isinstance(regions_data, str):
-                regions_data = [regions_data]
-            region_instances = []
-            for name in regions_data:
-                r = GeographicRegion.objects.filter(name=name).first()
-                if not r:
-                    r = GeographicRegion.objects.create(name=name)
-                region_instances.append(r)
-            new_map.geographic_regions.set(region_instances)
-
-        # ---- 将原图文件复制到新记录 ----
-        # 核心原则：原图（MapImage.image）是全分辨率文件（如6386x9129），
-        # 必须完整复制到新记录的 map_file 和新 MapImage.image，
-        # 否则前端单图模式只能显示缩略图（糊的），多图模式也无法放大看高清。
-
-        # 1) 复制原图 → new_map.map_file（单图模式显示用，save() 自动生成缩略图和元数据）
-        # 2) 复制原图 → 新 MapImage.image（多图模式画廊 / 全屏放大用）
-        # 3) 复制缩略图 → 新 MapImage.thumbnail
-        # 不能只改 FK：旧文件路径 map_images/{旧id}/page_N.jpg 与新 id 不对应，
-        # 旧记录删除时文件会级联丢失。
-
-        # 读取原始图片文件
-        original_image_content = None
-        original_image_ext = 'jpg'
+    # 标记原识别历史为已拒绝（如果有的话）
+    if history_id:
         try:
-            map_image.image.open('rb')
-            original_image_content = map_image.image.read()
-            map_image.image.close()
-            # 获取扩展名
-            img_name = map_image.image.name
-            original_image_ext = img_name.rsplit('.', 1)[-1] if '.' in img_name else 'jpg'
-        except Exception as e:
-            import logging
-            logging.getLogger(__name__).error(f'读取原图失败: {e}')
-
-        original_thumb_content = None
-        try:
-            map_image.thumbnail.open('rb')
-            original_thumb_content = map_image.thumbnail.read()
-            map_image.thumbnail.close()
-        except Exception:
+            history = AIRecognitionHistory.objects.get(id=history_id)
+            history.status = 'rejected'
+            history.review_notes = '已另存为新记录，原记录未修改'
+            history.save(update_fields=['status', 'review_notes'])
+        except AIRecognitionHistory.DoesNotExist:
             pass
-
-        # 缓存旧 MapImage 元数据
-        old_img_meta = {
-            'original_path': map_image.original_path,
-            'file_hash': map_image.file_hash,
-            'file_size': map_image.file_size,
-            'page_description': map_image.page_description,
-            'page_keywords': map_image.page_keywords,
-            'page_type': map_image.page_type,
-            'rotation': map_image.rotation,
-            'image_width': map_image.image_width,
-            'image_height': map_image.image_height,
-            'resolution': map_image.resolution,
-        }
-
-        if original_image_content:
-            # -- 1. 设置 new_map.map_file（全分辨率原图，单图模式显示 & 放大用） --
-            # save() 方法会自动从 map_file 生成缩略图和元数据
-            new_map.map_file.save(
-                f'{new_map.title}_{new_map.id}.{original_image_ext}',
-                ContentFile(original_image_content),
-                save=False,
-            )
-            # 注意：不手动设置 file_format/resolution/file_size，
-            # 让 save() 方法从 map_file 自动提取（更可靠）
-
-            # -- 2. 删除旧的 MapImage，在新记录目录下重建 --
-            map_image.delete()
-
-            new_map_image = MapImage(
-                map=new_map,
-                page_number=1,
-                original_path=old_img_meta['original_path'],
-                file_hash=old_img_meta['file_hash'],
-                file_size=old_img_meta['file_size'],
-                page_description=old_img_meta['page_description'],
-                page_keywords=old_img_meta['page_keywords'],
-                page_type=old_img_meta['page_type'],
-                rotation=old_img_meta['rotation'],
-                image_width=old_img_meta['image_width'],
-                image_height=old_img_meta['image_height'],
-            )
-            # 保存图片文件到新目录 map_images/{新id}/page_1.jpg（全分辨率原图）
-            new_map_image.image.save(
-                f'page_1.{original_image_ext}',
-                ContentFile(original_image_content),
-                save=False,
-            )
-            # 保存缩略图
-            if original_thumb_content:
-                new_map_image.thumbnail.save(
-                    f'page_1_thumb.jpg',
-                    ContentFile(original_thumb_content),
-                    save=False,
-                )
-            new_map_image.save()
-
-            # -- 3. 保存 new_map（save() 会从 map_file 自动生成缩略图和文件元数据） --
-            new_map.save()
-        else:
-            # 无法读取原图文件时，降级：仅改 FK（文件路径不对应但 URL 仍可访问）
-            map_image.map = new_map
-            map_image.page_number = 1
-            map_image.save(update_fields=['map', 'page_number'])
-            new_map.save()
-
-        # ---- 原记录剩余图片重排页码 ----
-        remaining_images = source_map.images.order_by('page_number')
-        for idx, img in enumerate(remaining_images, start=1):
-            if img.page_number != idx:
-                img.page_number = idx
-                img.save(update_fields=['page_number'])
-
-        # ---- 更新原记录：map_file、缩略图、source_type ----
-        first_remaining = remaining_images.first()
-
-        # 原记录 map_file：复制剩余第一张图的全分辨率原图
-        # （确保只剩1张图时单图模式能正常显示；多图模式则 map_file 作为封面）
-        if first_remaining:
-            first_img_content = None
-            first_img_ext = 'jpg'
-            try:
-                first_remaining.image.open('rb')
-                first_img_content = first_remaining.image.read()
-                first_remaining.image.close()
-                first_name = first_remaining.image.name
-                first_img_ext = first_name.rsplit('.', 1)[-1] if '.' in first_name else 'jpg'
-            except Exception:
-                pass
-
-            if first_img_content:
-                # 清除旧缩略图，让 save() 从新的 map_file 重新生成
-                if source_map.thumbnail:
-                    try:
-                        source_map.thumbnail.delete(save=False)
-                    except Exception:
-                        pass
-                    source_map.thumbnail = None
-                # 保存全分辨率原图到 map_file，save() 会自动生成缩略图和文件元数据
-                source_map.map_file.save(
-                    f'{source_map.title}_{source_map.id}.{first_img_ext}',
-                    ContentFile(first_img_content),
-                    save=False,
-                )
-
-        remaining_count = source_map.images.count()
-        source_map.source_type = 'single' if remaining_count == 1 else 'multi_independent'
-        # save() 会从 map_file 自动生成缩略图（如果 thumbnail 为空）和文件元数据
-        source_map.save()
-
-        # ---- 标记原识别历史为已拒绝（如果有的话） ----
-        if history_id:
-            try:
-                history = AIRecognitionHistory.objects.get(id=history_id)
-                history.status = 'rejected'
-                history.review_notes = '已另存为新记录，原记录未修改'
-                history.save(update_fields=['status', 'review_notes'])
-            except AIRecognitionHistory.DoesNotExist:
-                pass
 
     return Response({
         "success": True,
-        "new_map_id": new_map.id,
-        "new_map_title": new_map.title,
-        "confidence": confidence,
-        "ai_model": ai_model,
-        "remaining_count": remaining_count,
+        "new_map_id": result.new_map_id,
+        "new_map_title": result.new_map_title,
+        "confidence": result.confidence,
+        "ai_model": result.ai_model,
+        "remaining_count": result.remaining_count,
     })

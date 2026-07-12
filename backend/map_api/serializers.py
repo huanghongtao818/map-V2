@@ -93,6 +93,7 @@ class HistoricalMapListSerializer(serializers.ModelSerializer):
     map_file_url = serializers.SerializerMethodField()
     thumbnail_url = serializers.SerializerMethodField()
     image_count = serializers.SerializerMethodField()
+    is_collected = serializers.SerializerMethodField()
 
     class Meta:
         model = HistoricalMap
@@ -100,7 +101,7 @@ class HistoricalMapListSerializer(serializers.ModelSerializer):
             'id', 'title', 'subtitle', 'thumbnail_url', 'map_file_url',
             'historical_period_name', 'map_type_name', 'cartographer_name',
             'average_rating', 'view_count', 'created_at', 'publication_date',
-            'image_count'
+            'image_count', 'is_collected'
         )
 
     def get_map_file_url(self, obj):
@@ -121,6 +122,16 @@ class HistoricalMapListSerializer(serializers.ModelSerializer):
             return obj._image_count
         return obj.images.count()
 
+    def get_is_collected(self, obj):
+        """返回当前用户是否已收藏该地图"""
+        request = self.context.get('request')
+        if not request or not request.user.is_authenticated:
+            return False
+        # 优先使用 prefetch/annotate 结果避免额外查询
+        if hasattr(obj, '_is_collected'):
+            return obj._is_collected
+        return MapCollection.objects.filter(user=request.user, map=obj).exists()
+
 class HistoricalMapDetailSerializer(serializers.ModelSerializer):
     """用于地图详情的完整序列化器"""
     comments = MapCommentSerializer(many=True, read_only=True)
@@ -140,6 +151,7 @@ class HistoricalMapDetailSerializer(serializers.ModelSerializer):
     # 多图支持
     images = serializers.SerializerMethodField()
     image_count = serializers.SerializerMethodField()
+    is_collected = serializers.SerializerMethodField()
 
     class Meta:
         model = HistoricalMap
@@ -177,6 +189,13 @@ class HistoricalMapDetailSerializer(serializers.ModelSerializer):
     def get_image_count(self, obj):
         """返回图片数量"""
         return obj.images.count()
+
+    def get_is_collected(self, obj):
+        """返回当前用户是否已收藏该地图"""
+        request = self.context.get('request')
+        if not request or not request.user.is_authenticated:
+            return False
+        return MapCollection.objects.filter(user=request.user, map=obj).exists()
 
 class HistoricalMapCreateUpdateSerializer(serializers.ModelSerializer):
     """用于创建和更新地图的序列化器"""

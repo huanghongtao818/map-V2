@@ -1,8 +1,8 @@
 import api from './index'
-import type { ApiResponse } from '../types/map'
-import type { 
-  UserProfile, 
-  LoginRequest, 
+import type { ApiResponse, MapCollection, MapViewHistory } from '../types/map'
+import type {
+  UserProfile,
+  LoginRequest,
   RegisterRequest,
   UpdateProfileRequest,
   UserStats,
@@ -67,23 +67,23 @@ export const userApi = {
   },
 
   // 获取用户收藏列表
-  getCollections(page: number = 1): Promise<ApiResponse<any[]>> {
-    return api.get('/api/user/collections/', { params: { page } })
+  getCollections(page: number = 1): Promise<{ data: MapCollection[]; total: number; page: number; page_size: number }> {
+    return api.get('/api/collections/', { params: { page } })
   },
 
   // 获取浏览历史
-  getViewHistory(page: number = 1): Promise<ApiResponse<any[]>> {
-    return api.get('/api/user/history/', { params: { page } })
+  getViewHistory(page: number = 1): Promise<{ data: MapViewHistory[]; total: number; page: number; page_size: number }> {
+    return api.get('/api/history/', { params: { page } })
   },
 
   // 删除收藏
-  removeCollection(collectionId: number): Promise<ApiResponse<{ message: string }>> {
-    return api.delete(`/api/user/collections/${collectionId}/`)
+  removeCollection(collectionId: number): Promise<ApiResponse<{ status: string }>> {
+    return api.delete(`/api/collections/${collectionId}/`)
   },
 
   // 清空浏览历史
-  clearHistory(): Promise<ApiResponse<{ message: string }>> {
-    return api.delete('/api/user/history/')
+  clearHistory(): Promise<ApiResponse<{ status: string; count: number }>> {
+    return api.delete('/api/history/clear_all/')
   },
 
   // 检查邮箱是否已注册

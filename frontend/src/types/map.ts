@@ -69,6 +69,23 @@ export interface MapComment {
   created_at: string
 }
 
+// 地图多图项
+export interface MapImageItem {
+  id: number
+  page_number: number
+  image_url: string | null
+  thumbnail_url: string | null
+  resolution: string
+  file_size: string
+  original_path?: string
+  // AI 识别逐页结果
+  page_type?: string          // cover|contents|atlas_page|text_page|back_cover
+  page_description?: string   // AI识别的页面描述
+  page_keywords?: string      // 页面关键词
+  rotation?: number           // 图片旋转角度：0/90/180/270
+  created_at: string
+}
+
 // 地图列表项
 export interface MapListItem {
   id: number
@@ -82,6 +99,8 @@ export interface MapListItem {
   view_count: number
   average_rating: number
   created_at: string
+  image_count?: number
+  is_collected?: boolean
 }
 
 // 地图详情
@@ -126,11 +145,19 @@ export interface MapDetail {
   // 文件信息
   map_file_url: string | null
   thumbnail_url?: string | null
-  
+
+  // 多图信息
+  images: MapImageItem[]
+  image_count: number
+
+  // AI识别深度
+  ai_recognition_depth?: '' | 'cover_only' | 'sampled' | 'full'
+
   // 统计信息
   view_count: number
   download_count: number
   average_rating: number
+  is_collected?: boolean
   
   // 时间信息
   created_at: string

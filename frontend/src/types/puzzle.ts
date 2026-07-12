@@ -8,6 +8,7 @@ export interface PuzzlePieceState {
   rotation: number  // 0 | 90 | 180 | 270
   placed: boolean
   z_index: number
+  group_id: number | null  // 吸附/相邻自动成组，同组碎片一起移动
 }
 
 /** 视口状态 */

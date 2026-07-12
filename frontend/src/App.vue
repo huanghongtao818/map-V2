@@ -1,13 +1,21 @@
 <template>
   <el-config-provider :locale="zhCn">
     <div class="app">
-      <el-container>
+      <!-- 封面页：全屏独立展示，无导航栏/页脚 -->
+      <template v-if="isCoverPage">
+        <router-view v-slot="{ Component }">
+          <component :is="Component" />
+        </router-view>
+      </template>
+
+      <!-- 其他页面：带导航栏+页脚 -->
+      <el-container v-else>
         <el-header>
           <div class="header-content">
             <div class="header-left">
               <router-link :to="{ name: 'home' }" class="logo">
                 <img src="@/assets/logo.png" alt="Logo" class="logo-image">
-                <span class="logo-text">历史地图资源库</span>
+                <span class="logo-text">湖北历史地图资源库</span>
               </router-link>
               <div class="nav-menu">
                 <router-link
@@ -63,7 +71,7 @@
 
         <el-footer>
           <div class="footer-content">
-            <p>© 2024 历史地图资源库. All rights reserved.</p>
+            <p>© 2026 湖北历史地图资源库. All rights reserved.</p>
           </div>
         </el-footer>
       </el-container>
@@ -91,9 +99,15 @@ const route = useRoute()
 const userStore = useUserStore()
 const loginDialogVisible = ref(false)
 
+// 封面页判断（无导航栏/页脚）
+const isCoverPage = computed(() => {
+  return route.name === 'home' || route.name === 'home-empty' || route.name === 'cover-empty'
+})
+
 // 导航项配置
 const navItems: Array<{ name: string; label: string; requiresAuth?: boolean }> = [
   { name: 'home', label: '首页' },
+  { name: 'browse', label: '浏览地图' },
   { name: 'compare', label: '地图对比' },
   { name: 'map-import', label: '批量录入', requiresAuth: true },
   { name: 'upload-recognize', label: '上传识别', requiresAuth: true },
@@ -113,7 +127,10 @@ const visibleNavItems = computed(() => {
 // 检查路由是否激活
 const isRouteActive = (name: string) => {
   if (name === 'home') {
-    return route.name === 'home' || route.name === 'home-empty'
+    return route.name === 'home' || route.name === 'home-empty' || route.name === 'cover-empty'
+  }
+  if (name === 'browse') {
+    return route.name === 'browse'
   }
   return route.name === name
 }

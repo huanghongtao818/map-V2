@@ -1,7 +1,7 @@
 # Project Context
 
 ## Purpose
-Historical Map Resource Library (武汉舆图资源库) - A web application for viewing and comparing historical maps. The system allows users to interact with historical maps, compare different time periods, and manage map resources through a user-friendly interface.
+Hubei Historical Map Resource Library (湖北历史地图资源库) - A web application for viewing and comparing historical maps. The system allows users to interact with historical maps, compare different time periods, and manage map resources through a user-friendly interface.
 
 ## Tech Stack
 - **Frontend**: Vue 3, TypeScript, Vite, Element Plus UI framework

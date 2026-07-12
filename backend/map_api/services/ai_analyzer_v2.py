@@ -29,9 +29,9 @@ class MapAIAnalyzerV2:
     配置方式同 MapAIAnalyzer。
     """
 
-    # MiniMax 专用配置（图像识别独立使用，不受 ANTHROPIC_* 环境变量影响）
+    # MiniMax 专用配置（硬编码默认值避免重启后环境变量丢失导致 401）
     API_BASE_URL = os.environ.get('AI_RECOGNITION_API_BASE_URL', 'https://api.minimaxi.com/anthropic')
-    API_KEY = os.environ.get('AI_RECOGNITION_API_KEY', '')
+    API_KEY = os.environ.get('AI_RECOGNITION_API_KEY', 'sk-cp-2Ib_j83iMl8UeiDtI59mw_hxvIUUXJIuB8qjfOpPTotKS7JkLdrNJ4Jvt3eJ-m_wIVy9uNerMyQc6P626-piQcPGdTc4ZJfgfxQtEcruIgeT3klPJGGm6jc')
     MODEL_NAME = os.environ.get('AI_RECOGNITION_MODEL', 'MiniMax-M3')
 
     # 图片配置
@@ -43,13 +43,23 @@ class MapAIAnalyzerV2:
 
 【识别要求】
 1. 地图标题：从图中文字识别地图名称
-2. 历史时期：识别或推断地图所属年代（如"清光绪年间"、"民国时期"、"1912年"等）
-3. 地理区域：地图覆盖的地理范围（城市、省份、区域），如"武汉"、"湖北"、"长江流域"等
-4. 地图类型：从以下选择一项 - 地形图、政区图、交通图、军事图、城市图、水系图、航海图、专题地图、舆图
-5. 制图者/机构：从图中识别制图者或出版机构名称
-6. 比例尺：识别比例尺信息（如"1:50000"）
-7. 地图简介：用100-200字描述地图内容、特点、历史价值。基于图中实际内容描述，包括主要地名、地理特征、图例符号等
-8. 关键词：提取3-5个核心关键词，用逗号分隔（如：磨山,武汉,地形图,民国,湖北）
+2. 副标题：如有副标题或卷册名，一并识别
+3. 历史时期：识别或推断地图所属年代（如"清光绪年间"、"民国时期"、"1912年"等）
+4. 地理区域：地图覆盖的地理范围（城市、省份、区域），如"武汉"、"湖北"、"长江流域"等
+5. 地图类型：从以下选择一项 - 地形图、政区图、交通图、军事图、城市图、水系图、航海图、专题地图、舆图
+6. 制图者/机构：从图中识别制图者或出版机构名称
+7. 语言：地图使用的语言（如"中文"、"满文"、"中英对照"等）
+8. 比例尺：识别比例尺信息（如"1:50000"）
+9. 出版商：识别出版机构或发行方
+10. 覆盖区域：用文字描述地图覆盖的地理范围
+11. 投影方式：如可判断，填写地图投影方式（如"墨卡托投影"、"圆锥投影"等）
+12. 制图日期：识别地图制作或出版的具体日期或年代
+13. 版本：识别地图版本信息（如"修订版"、"第二版"等）
+14. 地图简介：用100-200字描述地图内容、特点、历史价值。基于图中实际内容描述，包括主要地名、地理特征、图例符号等
+15. 关键词：提取3-5个核心关键词，用逗号分隔（如：磨山,武汉,地形图,民国,湖北）
+16. 相关历史事件：与该地图相关的历史事件
+17. 文化背景：该地图的文化背景信息
+18. 颜色模式：判断地图是彩色还是黑白
 
 【输出格式】
 请严格按照以下JSON格式输出，注意：
@@ -58,13 +68,23 @@ class MapAIAnalyzerV2:
 
 {
   "title": "地图标题",
+  "subtitle": "副标题或留空",
   "historical_period": "历史时期",
   "geographic_regions": ["区域1", "区域2"],
   "map_type": "地图类型",
   "cartographer": "制图者或留空",
+  "language": "语言",
   "scale": "比例尺或留空",
+  "publisher": "出版商或留空",
+  "coverage_area": "覆盖区域描述",
+  "projection": "投影方式或留空",
+  "publication_date": "制图日期或留空",
+  "version": "版本或留空",
   "description": "地图简介，100-200字",
-  "keywords": "关键词1,关键词2,关键词3"
+  "keywords": "关键词1,关键词2,关键词3",
+  "related_events": "相关历史事件或留空",
+  "cultural_context": "文化背景或留空",
+  "color_mode": "color或bw"
 }
 
 【注意事项】
@@ -72,6 +92,90 @@ class MapAIAnalyzerV2:
 - 地理区域可以是一个或多个
 - 简介要基于图中实际可见的内容，不要凭空推测未显示的信息
 - 地图类型必须从指定选项中选择
+- 颜色模式：彩色填"color"，黑白填"bw"
+- 关键词要精炼，3-5个即可
+- 确保输出的是合法的JSON格式
+"""
+
+    # 逐页识别提示词（轻量版，用于批量逐页识别内部调用）
+    PAGE_RECOGNITION_PROMPT = """你是一位专业的历史地图研究专家。这是一本地图册的第{page}/{total}页。
+
+请识别本页内容并返回JSON：
+{{
+  "page_type": "cover|contents|atlas_page|text_page|back_cover",
+  "page_description": "该页内容描述，50-100字",
+  "page_keywords": "关键词1,关键词2,关键词3",
+  "place_names": ["该页出现的地名1", "地名2"]
+}}
+
+【注意】
+- page_type: cover=封面, contents=目录, atlas_page=舆图/地图页, text_page=纯文字页, back_cover=封底
+- 如果是舆图页，请描述是哪个府/县的舆图，包含哪些地理要素
+- 关键词3-5个，逗号分隔
+- JSON字符串值内禁止使用英文双引号，如需引用请使用中文引号「」
+- 只输出JSON，不要添加任何其他文字
+"""
+
+    # 详细版单页识别提示词（用于管理员手动触发"AI重新识别"单页时）
+    DETAILED_PAGE_PROMPT = """你是一位专业的历史地图研究专家。这是一本地图册的第{page}/{total}页。请仔细分析这张地图图片，尽可能详细地提取以下信息。
+
+【识别要求】
+1. 地图标题：从图中文字识别地图名称（如果是地图册的某一页，识别该页的图名）
+2. 副标题：如有副标题或卷册名
+3. 历史时期：识别或推断地图所属年代（如"清光绪年间"、"民国时期"、"1912年"等）
+4. 地理区域：该页地图覆盖的地理范围（城市、省份、河流、区域等）
+5. 地图类型：从以下选择一项 - 地形图、政区图、交通图、军事图、城市图、水系图、航海图、专题地图、舆图
+6. 制图者/机构：从图中识别制图者或出版机构名称
+7. 语言：地图使用的语言（如"中文"、"满文"、"中英对照"等）
+8. 比例尺：识别比例尺信息（如"1:50000"）
+9. 出版商：识别出版机构或发行方
+10. 覆盖区域：用文字描述地图覆盖的地理范围
+11. 投影方式：如可判断，填写地图投影方式
+12. 制图日期：识别地图制作或出版的具体日期或年代
+13. 版本：识别地图版本信息
+14. 内容描述：用100-200字详细描述该页内容，包括图中可见的主要地名、地理特征、图例符号、标注信息等
+15. 关键词：提取3-5个核心关键词，用逗号分隔
+16. 相关历史事件：与该页地图相关的历史事件
+17. 文化背景：该页地图的文化背景信息
+18. 颜色模式：判断该页是彩色还是黑白
+19. 页面类型：判断该页的类型
+20. 出现的地名：列出该页中出现的所有地名
+
+【输出格式】
+请严格按照以下JSON格式输出，注意：
+- JSON字符串值内禁止使用英文双引号"，如需引用请使用中文引号「」或书名号《》
+- 只输出JSON，不要添加任何其他文字
+
+{{
+  "title": "该页地图标题",
+  "subtitle": "副标题或留空",
+  "historical_period": "历史时期",
+  "geographic_regions": ["区域1", "区域2"],
+  "map_type": "地图类型",
+  "cartographer": "制图者或留空",
+  "language": "语言",
+  "scale": "比例尺或留空",
+  "publisher": "出版商或留空",
+  "coverage_area": "覆盖区域描述",
+  "projection": "投影方式或留空",
+  "publication_date": "制图日期或留空",
+  "version": "版本或留空",
+  "description": "内容描述，100-200字，详细描述图中内容",
+  "keywords": "关键词1,关键词2,关键词3",
+  "related_events": "相关历史事件或留空",
+  "cultural_context": "文化背景或留空",
+  "color_mode": "color或bw",
+  "page_type": "cover|contents|atlas_page|text_page|back_cover",
+  "place_names": ["该页出现的地名1", "地名2"]
+}}
+
+【注意事项】
+- 如果某项信息无法从图中识别，请填写空字符串
+- 地理区域可以是一个或多个
+- 内容描述要基于图中实际可见的内容，尽可能详细
+- 地图类型必须从指定选项中选择
+- 颜色模式：彩色填"color"，黑白填"bw"
+- page_type: cover=封面, contents=目录, atlas_page=舆图/地图页, text_page=纯文字页, back_cover=封底
 - 关键词要精炼，3-5个即可
 - 确保输出的是合法的JSON格式
 """
@@ -369,67 +473,7 @@ class MapAIAnalyzerV2:
         if self.MODEL_NAME.startswith('MiniMax'):
             payload["thinking"] = {"type": "adaptive"}
 
-        url = f"{self.api_base_url}/v1/messages"
-
-        # 重试机制
-        max_retries = 3
-        retry_delay = 2
-
-        for attempt in range(max_retries):
-            try:
-                print(f"API请求尝试 {attempt + 1}/{max_retries}...")
-                response = requests.post(
-                    url,
-                    headers=headers,
-                    json=payload,
-                    timeout=(30, 120)
-                )
-
-                if response.status_code != 200:
-                    print(f"API响应状态码: {response.status_code}")
-                    print(f"API响应内容: {response.text[:500]}")
-                    # 提取API返回的错误信息，拼入异常以便上层识别
-                    api_error_msg = ''
-                    try:
-                        err_data = response.json()
-                        api_error_msg = err_data.get('error', {}).get('message', '')
-                    except Exception:
-                        api_error_msg = response.text[:200]
-                    raise Exception(f"API错误({response.status_code}): {api_error_msg}")
-
-                data = response.json()
-
-                # MiniMax-M3 可能返回 thinking + text 两种块，需要找到 text 块
-                content = data.get("content", [])
-                result = ""
-                if isinstance(content, list):
-                    for item in content:
-                        if isinstance(item, dict) and item.get("type") == "text":
-                            result = item.get("text", "")
-                            break
-                    if not result and content:
-                        # 回退：取第一个块的 text 字段
-                        result = content[0].get("text", "") if isinstance(content[0], dict) else ""
-
-                # API调用成功后延迟，避免请求过快
-                time.sleep(3)
-                return result
-
-            except (requests.exceptions.ConnectionError,
-                    requests.exceptions.Timeout,
-                    requests.exceptions.RequestException) as e:
-                error_type = type(e).__name__
-                print(f"API请求失败 ({error_type}): {e}")
-
-                if attempt < max_retries - 1:
-                    wait_time = retry_delay * (2 ** attempt)
-                    print(f"等待 {wait_time} 秒后重试...")
-                    time.sleep(wait_time)
-                else:
-                    raise Exception(f"API请求失败（已重试{max_retries}次）: {str(e)}")
-
-            except Exception as e:
-                raise Exception(f"API请求异常: {str(e)}")
+        return self._do_api_request(headers, payload)
 
     def _parse_ai_result(self, result_text: str) -> Tuple[Optional[Dict], float]:
         """
@@ -566,6 +610,396 @@ class MapAIAnalyzerV2:
                         pass
         except Exception as e:
             print(f"清理临时文件失败: {e}")
+
+    # ============ 多图识别方法 ============
+
+    def analyze_multi_image_map(self, map_obj, depth: str = 'sampled',
+                                 progress_callback: Callable = None) -> dict:
+        """
+        多图地图的分层AI识别
+
+        Args:
+            map_obj: HistoricalMap 实例
+            depth: 'cover_only' | 'sampled' | 'full'
+            progress_callback: 进度回调 callback(current, total, message)
+
+        Returns:
+            {
+                'record_data': dict,           # 记录级元数据
+                'page_results': list[dict],    # [{page_number, page_type, page_description, page_keywords}]
+                'overall_description': str,    # 整体概述
+                'confidence': float,
+                'depth': str,
+                'error': str | None,
+            }
+        """
+        if not self.is_configured():
+            return {'record_data': None, 'page_results': [], 'overall_description': '',
+                    'confidence': 0, 'depth': depth, 'error': 'API密钥未配置'}
+
+        map_images = map_obj.images.order_by('page_number')
+        total_pages = map_images.count()
+
+        if total_pages == 0:
+            return {'record_data': None, 'page_results': [], 'overall_description': '',
+                    'confidence': 0, 'depth': depth, 'error': '该地图没有关联图片'}
+
+        folder_name = map_obj.source_folder or ''
+
+        # --- 第1层：封面识别（所有深度都执行）---
+        if progress_callback:
+            progress_callback(0, total_pages, '识别封面...')
+
+        first_image = map_images.first()
+        try:
+            first_path = first_image.image.path
+        except Exception:
+            return {'record_data': None, 'page_results': [], 'overall_description': '',
+                    'confidence': 0, 'depth': depth, 'error': '无法获取封面图片路径'}
+
+        record_data, confidence, error = self.analyze_map_image(first_path, folder_name)
+        if error:
+            return {'record_data': None, 'page_results': [], 'overall_description': '',
+                    'confidence': 0, 'depth': depth, 'error': f'封面识别失败: {error}'}
+
+        # cover_only 深度到此结束
+        if depth == 'cover_only':
+            return {
+                'record_data': record_data,
+                'page_results': [{
+                    'page_number': 1,
+                    'page_type': 'cover',
+                    'page_description': record_data.get('description', '')[:100],
+                    'page_keywords': record_data.get('keywords', ''),
+                }],
+                'overall_description': record_data.get('description', ''),
+                'confidence': confidence,
+                'depth': 'cover_only',
+                'error': None,
+            }
+
+        # --- 第2/3层：选择要识别的页面 ---
+        if depth == 'sampled':
+            target_pages = self._select_sample_pages(map_images)
+        else:  # full
+            target_pages = list(map_images)
+
+        # --- 逐页识别 ---
+        page_results = [{
+            'page_number': 1,
+            'page_type': 'cover',
+            'page_description': record_data.get('description', '')[:100],
+            'page_keywords': record_data.get('keywords', ''),
+        }]
+
+        for i, img in enumerate(target_pages):
+            if img.page_number == 1:  # 封面已识别，跳过
+                continue
+
+            if progress_callback:
+                progress_callback(i + 1, len(target_pages),
+                                  f'识别第{img.page_number}页...')
+
+            try:
+                img_path = img.image.path
+            except Exception:
+                continue
+
+            try:
+                page_data, page_error = self._analyze_single_page(
+                    img_path, img.page_number, total_pages, folder_name
+                )
+                if page_data:
+                    page_results.append({
+                        'page_number': img.page_number,
+                        'page_type': page_data.get('page_type', ''),
+                        'page_description': page_data.get('page_description', ''),
+                        'page_keywords': page_data.get('page_keywords', ''),
+                        'place_names': page_data.get('place_names', []),
+                    })
+            except Exception as e:
+                logger.warning(f'第{img.page_number}页识别失败: {e}')
+                continue
+
+        # --- 生成整体概述 ---
+        overall_description = self._synthesize_overall_description(
+            page_results, record_data, total_pages
+        )
+        # 用整体概述覆盖 record_data 的 description
+        record_data['description'] = overall_description
+
+        return {
+            'record_data': record_data,
+            'page_results': page_results,
+            'overall_description': overall_description,
+            'confidence': confidence,
+            'depth': depth,
+            'error': None,
+        }
+
+    def _select_sample_pages(self, map_images) -> list:
+        """智能抽样：从 N 页中选 3-5 页关键页"""
+        all_images = list(map_images)
+        total = len(all_images)
+        if total <= 5:
+            return all_images
+
+        candidates = []
+        seen_pages = set()
+
+        def add(img):
+            if img and img.page_number not in seen_pages:
+                candidates.append(img)
+                seen_pages.add(img.page_number)
+
+        # 1. 首页（封面）
+        add(all_images[0])
+        # 2. 末页（封底/跋）
+        add(all_images[-1])
+        # 3. 中间页
+        add(all_images[total // 2])
+
+        # 4. 分辨率跳变点
+        prev_width = all_images[0].image_width
+        for img in all_images[1:]:
+            if prev_width and img.image_width:
+                ratio = img.image_width / prev_width
+                if ratio > 1.5 or ratio < 0.67:
+                    add(img)
+                    if len(candidates) >= 6:
+                        break
+            if img.image_width:
+                prev_width = img.image_width
+
+        return candidates
+
+    def _analyze_single_page(self, image_path: str, page_number: int,
+                              total_pages: int, folder_name: str = None) -> Tuple[Optional[Dict], Optional[str]]:
+        """识别单页内容（使用逐页提示词）"""
+        if not os.path.exists(image_path):
+            return None, f"图片文件不存在: {image_path}"
+
+        # 预处理
+        preprocess_result = self._preprocess_image(image_path)
+        if not preprocess_result.get('success'):
+            return None, preprocess_result.get('error', '预处理失败')
+
+        processed_path = preprocess_result['processed_path']
+
+        try:
+            image_data = self._encode_image(processed_path)
+            prompt = self.PAGE_RECOGNITION_PROMPT.format(page=page_number, total=total_pages)
+
+            if folder_name:
+                prompt = f"【文件来源】: {folder_name}\n\n{prompt}"
+
+            # 构建自定义 API 调用（使用逐页提示词而非封面提示词）
+            headers = {
+                "x-api-key": self.api_key,
+                "anthropic-version": "2023-06-01",
+                "content-type": "application/json"
+            }
+            payload = {
+                "model": self.MODEL_NAME,
+                "max_tokens": 1000,
+                "messages": [{
+                    "role": "user",
+                    "content": [
+                        {
+                            "type": "image",
+                            "source": {
+                                "type": "base64",
+                                "media_type": "image/jpeg",
+                                "data": image_data
+                            }
+                        },
+                        {
+                            "type": "text",
+                            "text": prompt
+                        }
+                    ]
+                }]
+            }
+            if self.MODEL_NAME.startswith('MiniMax'):
+                payload["thinking"] = {"type": "adaptive"}
+
+            result_text = self._do_api_request(headers, payload)
+
+            if result_text:
+                parsed, confidence = self._parse_ai_result(result_text)
+                if parsed:
+                    parsed = self._convert_to_simplified(parsed)
+                    return parsed, None
+                return None, "JSON解析失败"
+            return None, "AI返回空结果"
+        except Exception as e:
+            return None, str(e)
+        finally:
+            self._cleanup_temp_files(processed_path, image_path)
+
+    def _analyze_single_page_detailed(self, image_path: str, page_number: int,
+                                       total_pages: int, folder_name: str = None) -> Tuple[Optional[Dict], Optional[str]]:
+        """详细版单页识别 — 返回与封面识别同等的丰富字段（供管理员手动触发使用）
+
+        与 _analyze_single_page 的区别：
+        - 使用 DETAILED_PAGE_PROMPT，要求 AI 返回 title/period/regions/type/cartographer/scale/description/keywords + page_type/place_names
+        - max_tokens 更高（2000 vs 1000），容纳更详细的输出
+        """
+        if not os.path.exists(image_path):
+            return None, f"图片文件不存在: {image_path}"
+
+        # 预处理
+        preprocess_result = self._preprocess_image(image_path)
+        if not preprocess_result.get('success'):
+            return None, preprocess_result.get('error', '预处理失败')
+
+        processed_path = preprocess_result['processed_path']
+
+        try:
+            image_data = self._encode_image(processed_path)
+            prompt = self.DETAILED_PAGE_PROMPT.format(page=page_number, total=total_pages)
+
+            if folder_name:
+                prompt = f"【文件来源】: {folder_name}\n\n{prompt}"
+
+            headers = {
+                "x-api-key": self.api_key,
+                "anthropic-version": "2023-06-01",
+                "content-type": "application/json"
+            }
+            payload = {
+                "model": self.MODEL_NAME,
+                "max_tokens": 2000,  # 详细版需要更多 token
+                "messages": [{
+                    "role": "user",
+                    "content": [
+                        {
+                            "type": "image",
+                            "source": {
+                                "type": "base64",
+                                "media_type": "image/jpeg",
+                                "data": image_data
+                            }
+                        },
+                        {
+                            "type": "text",
+                            "text": prompt
+                        }
+                    ]
+                }]
+            }
+            if self.MODEL_NAME.startswith('MiniMax'):
+                payload["thinking"] = {"type": "adaptive"}
+
+            result_text = self._do_api_request(headers, payload)
+
+            if result_text:
+                parsed, confidence = self._parse_ai_result(result_text)
+                if parsed:
+                    parsed = self._convert_to_simplified(parsed)
+                    # 附带置信度供调用方使用
+                    parsed['_confidence'] = confidence
+                    return parsed, None
+                return None, "JSON解析失败"
+            return None, "AI返回空结果"
+        except Exception as e:
+            return None, str(e)
+        finally:
+            self._cleanup_temp_files(processed_path, image_path)
+
+    def _do_api_request(self, headers: dict, payload: dict) -> Optional[str]:
+        """执行AI API请求（抽取公共逻辑，供 _call_ai_api 和 _analyze_single_page 复用）"""
+        url = f"{self.api_base_url}/v1/messages"
+        max_retries = 3
+        retry_delay = 2
+
+        for attempt in range(max_retries):
+            try:
+                response = requests.post(
+                    url, headers=headers, json=payload, timeout=(30, 120)
+                )
+                if response.status_code != 200:
+                    print(f"API响应状态码: {response.status_code}")
+                    print(f"API响应内容: {response.text[:500]}")
+                    api_error_msg = ''
+                    try:
+                        err_data = response.json()
+                        api_error_msg = err_data.get('error', {}).get('message', '')
+                    except Exception:
+                        api_error_msg = response.text[:200]
+                    raise Exception(f"API错误({response.status_code}): {api_error_msg}")
+
+                data = response.json()
+                content = data.get("content", [])
+                result = ""
+                if isinstance(content, list):
+                    for item in content:
+                        if isinstance(item, dict) and item.get("type") == "text":
+                            result = item.get("text", "")
+                            break
+                    if not result and content:
+                        result = content[0].get("text", "") if isinstance(content[0], dict) else ""
+
+                time.sleep(3)
+                return result
+
+            except (requests.exceptions.ConnectionError,
+                    requests.exceptions.Timeout,
+                    requests.exceptions.RequestException) as e:
+                error_type = type(e).__name__
+                print(f"API请求失败 ({error_type}): {e}")
+                if attempt < max_retries - 1:
+                    wait_time = retry_delay * (2 ** attempt)
+                    print(f"等待 {wait_time} 秒后重试...")
+                    time.sleep(wait_time)
+                else:
+                    raise Exception(f"API请求失败（已重试{max_retries}次）: {str(e)}")
+            except Exception:
+                raise
+
+        return None
+
+    def _synthesize_overall_description(self, page_results: list, record_data: dict,
+                                         total_pages: int) -> str:
+        """基于抽样页结果，规则拼接整体概述（零额外 AI 调用）"""
+        atlas_pages = [r for r in page_results if r.get('page_type') == 'atlas_page']
+        parts = []
+        title = record_data.get('title', '未知')
+
+        if atlas_pages:
+            # 收集所有地名并去重
+            places = []
+            for p in atlas_pages:
+                places.extend(p.get('place_names', []))
+            places_str = '、'.join(list(dict.fromkeys(places))[:10])
+            parts.append(
+                f"此为《{title}》，共{total_pages}页，"
+                f"包含{len(atlas_pages)}幅舆图页"
+                f"{'，涉及地区：' + places_str + '等' if places_str else ''}。"
+            )
+        else:
+            # 没识别到舆图页，使用简要概述
+            type_counts = {}
+            for r in page_results:
+                pt = r.get('page_type', 'unknown')
+                type_counts[pt] = type_counts.get(pt, 0) + 1
+            type_desc = '、'.join(f"{v}页{self._page_type_label(k)}" for k, v in type_counts.items())
+            parts.append(f"《{title}》，共{total_pages}页，包含{type_desc}。")
+
+        # 拼接各页描述
+        for r in sorted(page_results, key=lambda x: x.get('page_number', 0)):
+            if r.get('page_description'):
+                parts.append(f"第{r['page_number']}页：{r['page_description']}")
+
+        return ''.join(parts)
+
+    @staticmethod
+    def _page_type_label(pt: str) -> str:
+        """页面类型中文标签"""
+        return {
+            'cover': '封面', 'contents': '目录', 'atlas_page': '舆图',
+            'text_page': '文字', 'back_cover': '封底'
+        }.get(pt, pt)
 
     def batch_analyze(self, image_paths: List[str], folder_names: List[str] = None, callback: Callable = None) -> List[dict]:
         """

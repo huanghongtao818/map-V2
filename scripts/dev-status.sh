@@ -1,5 +1,5 @@
 #!/bin/bash
-# 历史地图资源库系统 - 查看开发环境状态
+# 湖北历史地图资源库 - 查看开发环境状态
 # 使用方式: bash scripts/dev-status.sh
 set -e
 
