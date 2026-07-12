@@ -47,7 +47,7 @@
                 </template>
                 <template v-else>
                   <el-button type="primary" size="small" plain @click="enterCompareMode">
-                    <el-icon><ScaleToOriginal /></el-icon>
+                    <el-icon><Sort /></el-icon>
                     选择对比
                   </el-button>
                 </template>
@@ -193,7 +193,7 @@
 import { ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { ScaleToOriginal } from '@element-plus/icons-vue'
+import { Sort } from '@element-plus/icons-vue'
 import type { FormInstance, FormRules } from 'element-plus'
 import { useUserStore } from '../stores/user'
 import { userApi } from '../api/user'
